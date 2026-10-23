@@ -293,6 +293,7 @@ import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
+import * as PromptSuggestions from "./provider/PromptSuggestions.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
@@ -3407,6 +3408,7 @@ const layerWsRpc = (
               );
         const usage = yield* UsageService.UsageService;
         const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+        const promptSuggestions = yield* PromptSuggestions.PromptSuggestions;
         const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
         const repositoryIdentityResolver =
           yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
@@ -4804,6 +4806,8 @@ const layerWsRpc = (
           [WS_METHODS.vcsRefreshBranch]: (input) =>
             vcsStatusBroadcaster.refreshBranchStatus(input).pipe(Effect.asVoid),
           [WS_METHODS.subscribeWorktreeSetup]: (input) => worktreeSetupTracker.stream(input),
+          [WS_METHODS.subscribePromptSuggestion]: (input) =>
+            promptSuggestions.stream(input.threadId),
           [WS_METHODS.worktreeSetupCancel]: (input) =>
             worktreeSetupTracker
               .cancel(input.threadId)

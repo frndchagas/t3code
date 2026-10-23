@@ -558,14 +558,10 @@ export const layerWithOptions = (
               .hasAgentServerForThreads(threadIds)
               .pipe(Effect.catchCause(() => Effect.succeed(false)));
       const installationGate = yield* ProviderInstallationGate.ProviderInstallationGate;
-      // Read live: Codex per turn (its shared session outlives a toggle), Claude per query.
-      // Unreadable settings keep it off.
-      const promptSuggestionsEnabled = Option.isNone(serverSettings)
-        ? Effect.succeed(false)
-        : serverSettings.value.getSettings.pipe(
-            Effect.map((settings) => settings.promptSuggestionsEnabled),
-            Effect.orElseSucceed(() => false),
-          );
+      // The setting turns on the suggestions T3 writes for every provider
+      // (PromptSuggestionService). Providers never predict their own, which
+      // would cost a second request per turn and race T3's suggestion.
+      const promptSuggestionsEnabled = Effect.succeed(false);
       // Labs flag, read live: Codex picks it up when a thread loads, the others at once.
       const backgroundCompactionEnabled = Option.isNone(serverSettings)
         ? Effect.succeed(false)

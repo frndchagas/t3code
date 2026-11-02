@@ -15,6 +15,7 @@ import type {
 } from "@t3tools/contracts";
 
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as GitHubAccountRouting from "./GitHubAccountRouting.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import {
@@ -268,7 +269,10 @@ const rendersEmpty = (body: string): boolean =>
   body.replace(/<!--[\s\S]*?-->/g, "").trim().length === 0;
 
 export const make = Effect.gen(function* () {
-  const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+  const cli = GitHubAccountRouting.withRoutedReads(
+    yield* GitHubPullRequestApi.GitHubPullRequestApi,
+    yield* GitHubAccountRouting.GitHubAccountRouting,
+  );
 
   // A cold list can start GitHub's calculation. Recheck just unresolved IDs once,
   // without fetching reviews, checks and diff stats or forking a fiber per row.

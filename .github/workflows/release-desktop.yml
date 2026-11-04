@@ -133,8 +133,9 @@ jobs:
     runs-on: ${{ inputs.runner }}
     # Windows waits for the Linux CLI archive inside its own budget (see
     # "Wait for Linux CLI archive"), so it gets that wait on top of the usual 30.
-    # GitHub-hosted macOS runners on the fork are much smaller than Blacksmith's.
-    timeout-minutes: ${{ inputs.platform == 'win' && 70 || (github.repository == 'pingdotgg/t3code' && 30 || 75) }}
+    # GitHub-hosted macOS and Linux runners on the fork are much smaller than Blacksmith's,
+    # and the wait for the JS bundle, which can take 60 there, counts against this budget too.
+    timeout-minutes: ${{ inputs.platform == 'win' && 70 || (github.repository == 'pingdotgg/t3code' && 30 || 135) }}
     outputs:
       windows_signed: ${{ steps.build_desktop.outputs.windows_signed }}
     env:
@@ -367,7 +368,7 @@ jobs:
       # Inline because `ref` can be older than this file.
       - name: Wait for JS bundle
         id: js_bundle
-        timeout-minutes: 30
+        timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 30 || 60 }}
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           BUNDLE_JOB: ${{ inputs.bundle_job }}

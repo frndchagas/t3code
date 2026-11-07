@@ -37,6 +37,7 @@ import * as LocalSpeechSynthesis from "./LocalSpeechSynthesis.ts";
 import * as SpeechSynthesisStreams from "./synthesisStreams.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { speechHttpApiLayer } from "./http.ts";
 import * as MathSpeech from "./MathSpeech.ts";
@@ -62,6 +63,7 @@ const dependencies = Layer.mergeAll(
   Layer.mock(CloudSpeech.CloudSpeech)({}),
   Layer.mock(SpeechSynthesisStreams.SpeechSynthesisStreams)({}),
   Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+  Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
   Layer.mock(ServerSettings.ServerSettingsService)({
     getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
   }),

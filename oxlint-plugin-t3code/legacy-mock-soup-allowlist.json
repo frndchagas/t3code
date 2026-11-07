@@ -331,6 +331,7 @@
   "apps/server/src/speech/SpeechAligner.test.ts",
   "apps/server/src/speech/SpeechService.test.ts",
   "apps/server/src/speech/http.test.ts",
+  "apps/server/src/speech/postProcessing.test.ts",
   "apps/server/src/speech/synthesis.test.ts",
   "apps/server/src/speech/synthesisStreams.test.ts",
   "apps/server/src/startupAccess.test.ts",

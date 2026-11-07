@@ -16,7 +16,7 @@ import type {
   PreparedConnection,
 } from "@t3tools/client-runtime/connection";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   CLOUD_SPEECH_LABELS,
   type EnvironmentSpeechModel,
@@ -123,6 +123,8 @@ type HookInput = {
   /** The draft's project: its vocabulary on that environment and its name become recognition hints. */
   readonly projectId?: ProjectId | null | undefined;
   readonly projectName?: string | null | undefined;
+  /** The server thread being dictated into; cleanup reads its conversation for vocabulary. */
+  readonly threadId?: ThreadId | null | undefined;
   readonly ownerKey: string;
   readonly disabled?: boolean | undefined;
   /**
@@ -416,6 +418,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
       return {
         environmentId: current.input.environmentId,
         projectName: current.input.projectName ?? null,
+        threadId: current.input.threadId ?? null,
         projectWords: resolveProjectSettings(
           readEnvironmentSettings(current.input.environmentId),
           current.input.projectId ?? null,

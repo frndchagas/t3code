@@ -1,3 +1,4 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   EnvironmentInternalError,
   EnvironmentRequestInvalidError,
@@ -351,7 +352,10 @@ export const transcribeEnvironmentPcm = (
       }),
   });
 
-/** Sends the transcript and draft context to a provider on `prepared`; a separate opt-in. */
+/**
+ * Sends the transcript and draft context to a provider on `prepared`; a separate opt-in. With a
+ * `threadId`, the environment adds that thread's conversation to the context.
+ */
 export const postProcessEnvironmentTranscript = (
   prepared: PreparedConnection,
   transcript: string,
@@ -361,6 +365,7 @@ export const postProcessEnvironmentTranscript = (
   },
   options: SpeechPostProcessingOptions,
   canSend: () => boolean,
+  threadId?: ThreadId | null,
 ) =>
   request({
     group: "voice",
@@ -370,7 +375,10 @@ export const postProcessEnvironmentTranscript = (
     canSend,
     timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
     run: ({ client, headers }) =>
-      client.postProcess({ headers, payload: { transcript, draft, options } }),
+      client.postProcess({
+        headers,
+        payload: { transcript, draft, options, ...(threadId ? { threadId } : {}) },
+      }),
   });
 
 export const updateEnvironmentSpeechAcceleration = (

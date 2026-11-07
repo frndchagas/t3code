@@ -4,7 +4,7 @@ import { page } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import { EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_CLIENT_SETTINGS, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import type {
   EnvironmentSpeechModel,
@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => ({
   cleanupCalls: [] as string[],
   cleanupDraft: vi.fn(),
   cleanupOptions: [] as SpeechPostProcessingOptions[],
+  cleanupThreads: [] as Array<string | null | undefined>,
   recordingOptions: [] as SpeechTranscriptionOptions[],
   projectWords: {} as Record<string, SpeechCustomWords>,
   transcripts: [] as Array<string | Error>,
@@ -185,9 +186,12 @@ vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => ({
     transcript: string,
     draft: unknown,
     options: SpeechPostProcessingOptions,
+    _canSend: () => boolean,
+    threadId?: string | null,
   ) =>
     Effect.sync(() => {
       mocks.cleanupCalls.push(prepared.environmentId);
+      mocks.cleanupThreads.push(threadId);
       mocks.cleanupDraft(draft);
       mocks.cleanupOptions.push(options);
       return { text: `Cleaned ${transcript}` };
@@ -271,6 +275,7 @@ function setup(options: { readonly destination?: string | null } = {}) {
   mocks.cleanupCalls = [];
   mocks.cleanupDraft.mockClear();
   mocks.cleanupOptions = [];
+  mocks.cleanupThreads = [];
   mocks.recordingOptions = [];
   mocks.projectWords = {};
   mocks.transcripts = [];
@@ -289,6 +294,7 @@ function setDestination(environmentId: string | null) {
 function Probe(props: {
   readonly projectId?: string;
   readonly projectName?: string;
+  readonly threadId?: string;
   readonly cleanup?: boolean;
   readonly showWizard?: boolean;
   readonly ownerKey?: string;
@@ -299,6 +305,7 @@ function Probe(props: {
     environmentId: THREAD_ENV as EnvironmentId,
     projectId: props.projectId as ProjectId | undefined,
     projectName: props.projectName,
+    threadId: props.threadId as ThreadId | undefined,
     cleanup: props.cleanup,
     ownerKey: props.ownerKey ?? "draft",
     acceptsAudio: props.acceptsAudio === true,
@@ -763,6 +770,20 @@ it("retries the saved dictation after switching to an audio model", async () => 
   } finally {
     localStorage.removeItem(key);
   }
+});
+
+it("names the thread being dictated into so cleanup can read its conversation", async () => {
+  setup({ destination: "env-a" });
+  chooseTranscriptCleanup(true);
+  await using screen = await render(<Probe threadId="thread-1" />);
+  await act(() => mocks.voice.start());
+  await act(() => mocks.voice.stop());
+  expect(mocks.cleanupThreads).toEqual(["thread-1"]);
+
+  await screen.rerender(<Probe />);
+  await act(() => mocks.voice.start());
+  await act(() => mocks.voice.stop());
+  expect(mocks.cleanupThreads).toEqual(["thread-1", null]);
 });
 
 it("delivers a queued submission for a persistent draft after switching owners", async () => {

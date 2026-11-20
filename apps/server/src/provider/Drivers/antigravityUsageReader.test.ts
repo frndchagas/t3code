@@ -233,6 +233,119 @@ describe("readAntigravityUsage", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  it.effect("prices ACP effort variants at the base model rate", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const dir = yield* tempDir;
+      yield* seedDatabase(path.join(dir, "effort.db"), (db) =>
+        Effect.gen(function* () {
+          yield* createTables(db);
+          for (const [idx, name] of [
+            "gemini-4-argon-high",
+            "gemini-4-argon",
+            "gemini-4-neon-xhigh",
+            "gemini-4-neon-extra-high",
+            "gemini-4-neon-high",
+            "gemini-4-neon",
+            "gemini-3.7-flash-safety-le",
+            "gemini-3-flash-agent",
+            "gemini-3-flash",
+            "gemini-default",
+            "gemini-pro-orchestrator-neon",
+            "gemini-4-hydrogen-orchestrator",
+            "gemini-pro-orchestrator-argon",
+            "gemini-pro-orchestrator-g1-pro",
+            "gemini-pro-orchestrator",
+            "gemini-3.8-flash-n",
+            "gemini-4-argon-r",
+            "gemini-4-argon-trial",
+          ].entries()) {
+            yield* db.run("INSERT INTO gen_metadata VALUES (?, ?)", [
+              idx,
+              new Uint8Array(protoBytes(1, protoText(19, name))),
+            ]);
+            yield* db.run("INSERT INTO steps VALUES (?, ?)", [
+              idx,
+              new Uint8Array(protoBytes(9, protoNumber(2, 10 + idx))),
+            ]);
+          }
+          // Orchestrator (Neon), MODEL_PLACEHOLDER_M537, with no name in the metadata.
+          yield* db.run("INSERT INTO steps VALUES (?, ?)", [
+            20,
+            new Uint8Array(protoBytes(9, [...protoNumber(1, 1537), ...protoNumber(2, 30)])),
+          ]);
+          // Orchestrator (Argon), model ID 1681, with no name in the metadata.
+          yield* db.run("INSERT INTO steps VALUES (?, ?)", [
+            21,
+            new Uint8Array(protoBytes(9, [...protoNumber(1, 1681), ...protoNumber(2, 31)])),
+          ]);
+          for (const [offset, id] of [1525, 1527].entries()) {
+            yield* db.run("INSERT INTO steps VALUES (?, ?)", [
+              22 + offset,
+              new Uint8Array(
+                protoBytes(9, [...protoNumber(1, id), ...protoNumber(2, 32 + offset)]),
+              ),
+            ]);
+          }
+          // Offline numeric model ID fallbacks observed for Gemini 4 Neon (High, Low, XHigh).
+          for (const [offset, modelId] of [1532, 1534, 1535].entries()) {
+            yield* db.run("INSERT INTO steps VALUES (?, ?)", [
+              23 + offset,
+              new Uint8Array(protoBytes(9, [...protoNumber(1, modelId), ...protoNumber(2, 10)])),
+            ]);
+          }
+          // Same numeric ID observed with both base slug (field 19) and effort display name (field 21).
+          yield* db.run("INSERT INTO gen_metadata VALUES (?, ?)", [
+            40,
+            new Uint8Array(
+              protoBytes(1, [
+                ...protoNumber(3, 1535),
+                ...protoText(19, "gemini-4-neon"),
+                ...protoText(21, "Gemini 4 Neon (XHigh)"),
+              ]),
+            ),
+          ]);
+          yield* db.run("INSERT INTO gen_metadata VALUES (?, ?)", [
+            41,
+            new Uint8Array(
+              protoBytes(1, [...protoNumber(3, 1535), ...protoText(21, "Gemini 4 Neon (XHigh)")]),
+            ),
+          ]);
+        }),
+      );
+      const result = yield* readAntigravityUsage(dir, 0);
+      assert.deepStrictEqual(
+        records(result).map(({ model, rateModel }) => [model, rateModel]),
+        [
+          ["gemini-4-argon-high", "gemini-4-argon"],
+          ["gemini-4-argon", undefined],
+          ["gemini-4-neon-xhigh", "gemini-4-neon"],
+          ["gemini-4-neon-extra-high", "gemini-4-neon"],
+          ["gemini-4-neon-high", "gemini-4-neon"],
+          ["gemini-4-neon", undefined],
+          ["gemini-3.7-flash-safety-le", "gemini-3.7-flash"],
+          ["gemini-3-flash-agent", "gemini-3.5-flash"],
+          ["gemini-3-flash", "gemini-3-flash-preview"],
+          ["gemini-default", undefined],
+          ["gemini-pro-orchestrator-neon", "gemini-4-neon"],
+          ["gemini-4-hydrogen-orchestrator", "gemini-4-hydrogen"],
+          ["gemini-pro-orchestrator-argon", "gemini-4-argon"],
+          ["gemini-pro-orchestrator-g1-pro", "gemini-4-argon"],
+          ["gemini-pro-orchestrator", "gemini-4-carbon"],
+          ["gemini-3.8-flash-n", "gemini-3.8-flash"],
+          ["gemini-4-argon-r", "gemini-4-argon"],
+          ["gemini-4-argon-trial", "gemini-4-argon"],
+          ["gemini-pro-orchestrator-neon", "gemini-4-neon"],
+          ["gemini-pro-orchestrator-argon", "gemini-4-argon"],
+          ["gemini-4-hydrogen", undefined],
+          ["gemini-4-hydrogen", undefined],
+          ["gemini-4-neon", undefined],
+          ["gemini-4-neon", undefined],
+          ["gemini-4-neon", undefined],
+        ],
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
   it.effect(
     "reads Antigravity step-only stores, skips index files and reports malformed databases",
     () =>

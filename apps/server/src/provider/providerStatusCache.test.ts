@@ -2,12 +2,13 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
+  ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
 
-import { hydrateCachedProvider } from "./providerStatusCache.ts";
+import { hydrateCachedProvider, orderProviderSnapshots } from "./providerStatusCache.ts";
 
 const emptyCapabilities = createModelCapabilities({ optionDescriptors: [] });
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
@@ -89,6 +90,37 @@ it.layer(NodeServices.layer)("providerStatusCache", (it) => {
         skills: cachedCodex.skills,
         message: cachedCodex.message,
       },
+    );
+  });
+  it("orders antigravity providers before other built-in drivers", () => {
+    const codex = makeProvider(CODEX_DRIVER, { displayName: "IFMA" });
+    const claude = makeProvider(ProviderDriverKind.make("claudeAgent"), {
+      displayName: "Leaptools",
+    });
+    const antigravityPessoal = makeProvider(ProviderDriverKind.make("antigravity"), {
+      instanceId: ProviderInstanceId.make("antigravity_pessoal"),
+      displayName: "Gemini Pessoal",
+    });
+    const antigravityFortetec = makeProvider(ProviderDriverKind.make("antigravity"), {
+      instanceId: ProviderInstanceId.make("antigravity_fortetec"),
+      displayName: "Gemini Fortetec (Ultra)",
+    });
+
+    const ordered = orderProviderSnapshots([
+      codex,
+      claude,
+      antigravityPessoal,
+      antigravityFortetec,
+    ]);
+
+    assert.deepStrictEqual(
+      ordered.map((provider) => provider.instanceId),
+      [
+        antigravityFortetec.instanceId,
+        antigravityPessoal.instanceId,
+        codex.instanceId,
+        claude.instanceId,
+      ],
     );
   });
 });

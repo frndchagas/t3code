@@ -5,7 +5,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   defaultInstanceIdForDriver,
   ProviderInstanceId,
-  type ProviderDriverKind,
+  ProviderDriverKind,
 } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProvider,
@@ -175,6 +175,8 @@ function applyProviderInstanceBranding(
   };
 }
 
+const PRIORITY_DRIVER_KIND = ProviderDriverKind.make("antigravity");
+
 export function providerInstanceEntriesFor(
   providers: ReadonlyArray<ServerProvider>,
   settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
@@ -187,7 +189,7 @@ export function providerInstanceEntriesFor(
   );
 }
 
-/** Picker order: each driver's default instance first, then its custom instances. */
+/** Picker order: Antigravity first, then each driver's default instance followed by its custom instances. */
 export function sortProviderInstanceEntries(
   entries: ReadonlyArray<ProviderInstanceEntry>,
 ): ReadonlyArray<ProviderInstanceEntry> {
@@ -201,7 +203,13 @@ export function sortProviderInstanceEntries(
     }
   }
   const sorted: ProviderInstanceEntry[] = [];
-  for (const bucket of byKind.values()) {
+  const orderedBuckets = [
+    ...(byKind.has(PRIORITY_DRIVER_KIND) ? [byKind.get(PRIORITY_DRIVER_KIND)!] : []),
+    ...Array.from(byKind.entries())
+      .filter(([driverKind]) => driverKind !== PRIORITY_DRIVER_KIND)
+      .map(([, bucket]) => bucket),
+  ];
+  for (const bucket of orderedBuckets) {
     const defaults = bucket.filter((entry) => entry.isDefault);
     const customs = bucket.filter((entry) => !entry.isDefault);
     sorted.push(...defaults, ...customs);

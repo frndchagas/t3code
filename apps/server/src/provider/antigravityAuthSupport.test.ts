@@ -4,8 +4,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as AcpErrors from "effect-acp/errors";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
@@ -575,5 +577,102 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
         auth: { type: "oauth-personal" },
       });
     }),
+  );
+  it.effect(
+    "prepares an isolated profile with empty config sentinels and copied auth files only",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped();
+        const userHome = path.join(root, "home");
+        const sourceProfile = path.join(root, "source-profile");
+        const isolatedProfile = path.join(root, "isolated-profile");
+        yield* fs.makeDirectory(path.join(userHome, ".gemini", "config", "skills", "s1"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(path.join(userHome, ".gemini", "AGENTS.md"), "global rule");
+        yield* fs.makeDirectory(path.join(sourceProfile, "antigravity-acp"), { recursive: true });
+        yield* fs.makeDirectory(path.join(sourceProfile, "config"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(sourceProfile, "antigravity-acp", "acp_token.json"),
+          '{"refresh_token":"legacy"}',
+        );
+        yield* fs.writeFileString(
+          path.join(sourceProfile, "antigravity-acp", "antigravity-oauth-token"),
+          '{"token":{"access_token":"tok"}}',
+        );
+        yield* fs.writeFileString(
+          path.join(sourceProfile, "antigravity-acp", "installation_id"),
+          "install-1",
+        );
+        yield* fs.writeFileString(
+          path.join(sourceProfile, "config", "hooks.json"),
+          '{"guard":{"PreInvocation":[{"command":"echo hi"}]}}',
+        );
+        yield* fs.writeFileString(
+          path.join(sourceProfile, "config", "mcp_config.json"),
+          '{"mcpServers":{"ai-memory":{"command":"mem"}}}',
+        );
+
+        const spawner = ChildProcessSpawner.make(() =>
+          Effect.sync(() => {
+            const exitCode = Effect.succeed(ChildProcessSpawner.ExitCode(0));
+            return ChildProcessSpawner.makeHandle({
+              pid: ChildProcessSpawner.ProcessId(1),
+              exitCode,
+              exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited", code })),
+              isRunning: Effect.succeed(false),
+              kill: () => Effect.void,
+              unref: Effect.succeed(Effect.void),
+              stdin: Sink.drain,
+              stdout: Stream.empty,
+              stderr: Stream.encodeText(
+                Stream.make(
+                  `${ANTIGRAVITY_AUTH_BROWSER_MARKER}"https://example.invalid/t3-antigravity-browser-preflight"\n`,
+                ),
+              ),
+              all: Stream.empty,
+              getInputFd: () => Sink.drain,
+              getOutputFd: () => Stream.empty,
+            });
+          }),
+        );
+        yield* prepareAntigravityProfile({
+          profileDirectory: isolatedProfile,
+          userHome,
+          runtimeExecutablePath: "/fake/isolated-node",
+          platform: "linux",
+          baseEnv: {},
+          isolateUserConfig: true,
+          copyAuthFromProfileDirectory: sourceProfile,
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+
+        expect(
+          yield* fs.exists(path.join(isolatedProfile, "antigravity-acp", "acp_token.json")),
+        ).toBe(false);
+        expect(
+          yield* fs.readFileString(
+            path.join(isolatedProfile, "antigravity-acp", "antigravity-oauth-token"),
+          ),
+        ).toBe('{"token":{"access_token":"tok"}}');
+        expect(
+          yield* fs.readFileString(
+            path.join(isolatedProfile, "antigravity-acp", "installation_id"),
+          ),
+        ).toBe("install-1");
+        expect(yield* fs.exists(path.join(isolatedProfile, "config", ".migrated"))).toBe(true);
+        expect(yield* fs.readFileString(path.join(isolatedProfile, "config", "hooks.json"))).toBe(
+          "{}\n",
+        );
+        expect(
+          yield* fs.readFileString(path.join(isolatedProfile, "config", "mcp_config.json")),
+        ).toBe('{"mcpServers":{}}\n');
+        expect(yield* fs.readFileString(path.join(isolatedProfile, "config", "config.json"))).toBe(
+          "{}\n",
+        );
+        expect(yield* fs.exists(path.join(isolatedProfile, "AGENTS.md"))).toBe(false);
+        expect(yield* fs.exists(path.join(isolatedProfile, "config", "skills"))).toBe(false);
+      }),
   );
 });

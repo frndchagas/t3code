@@ -46,10 +46,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as AcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import {
-  isAntigravityTextGenerationAvailable,
-  makeAntigravityTextGeneration,
-} from "../../textGeneration/AntigravityTextGeneration.ts";
+import { makeAntigravityTextGeneration } from "../../textGeneration/AntigravityTextGeneration.ts";
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { isLauncherExecutable } from "../localBinaryProbe.ts";
@@ -606,7 +603,10 @@ export const AntigravityDriver: ProviderDriver<
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
-      profileMcpLogFile?: string,
+      options?: {
+        readonly profileMcpLogFile?: string;
+        readonly isolatedTextProfile?: boolean;
+      },
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -635,11 +635,31 @@ export const AntigravityDriver: ProviderDriver<
             }),
         ),
       );
+      const targetProfileDirectory =
+        options?.isolatedTextProfile === true
+          ? yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-ag-text-" }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderSetupError({
+                    instanceId,
+                    operation: "start",
+                    detail: "Could not create an isolated Antigravity text profile directory.",
+                    cause,
+                  }),
+              ),
+            )
+          : profileDirectory;
       const profile = yield* prepareAntigravityProfile({
-        profileDirectory,
+        profileDirectory: targetProfileDirectory,
         baseEnv: processEnvironment,
         auth,
         userHome,
+        ...(options?.isolatedTextProfile === true
+          ? {
+              isolateUserConfig: true,
+              copyAuthFromProfileDirectory: profileDirectory,
+            }
+          : {}),
       }).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
@@ -656,11 +676,16 @@ export const AntigravityDriver: ProviderDriver<
         ),
       );
       // Read after the profile is prepared: on Windows that copies the user's current mcp_config.json.
-      const profileMcpNames = yield* readAntigravityProfileMcpNames(profileDirectory).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.orElseSucceed((): ReadonlyArray<string> => []),
-      );
+      const profileMcpNames =
+        options?.isolatedTextProfile === true
+          ? ([] as ReadonlyArray<string>)
+          : yield* readAntigravityProfileMcpNames(profileDirectory).pipe(
+              Effect.provideService(FileSystem.FileSystem, fileSystem),
+              Effect.provideService(Path.Path, path),
+              Effect.orElseSucceed((): ReadonlyArray<string> => []),
+            );
+      const profileMcpLogFile =
+        options?.isolatedTextProfile === true ? undefined : options?.profileMcpLogFile;
       const logFile =
         profileMcpLogFile === undefined || profileMcpNames.length === 0
           ? undefined
@@ -736,7 +761,7 @@ export const AntigravityDriver: ProviderDriver<
       | undefined;
 
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
-      input: AntigravityAdapterV2RuntimeInput,
+      input: AntigravityAdapterV2RuntimeInput & { readonly isolatedTextProfile?: boolean },
     ): Effect.fn.Return<
       AcpSessionRuntime.AcpSessionRuntime["Service"],
       AcpErrors.AcpError | ProviderSetupError,
@@ -744,13 +769,23 @@ export const AntigravityDriver: ProviderDriver<
     > {
       // `buildAntigravityAcpSpawnInput` sets `extendEnv: false`, so thread variables only reach the
       // agent's shell through `baseEnv`.
-      const { processEnvironment: threadEnvironment, profileMcpLogFile, ...runtimeInput } = input;
+      const {
+        processEnvironment: threadEnvironment,
+        profileMcpLogFile,
+        isolatedTextProfile,
+        ...runtimeInput
+      } = input;
       const { executable, spawn, profileMcpNames } = yield* prepareSpawn(
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
-        profileMcpLogFile,
+        profileMcpLogFile !== undefined || isolatedTextProfile === true
+          ? {
+              ...(profileMcpLogFile !== undefined ? { profileMcpLogFile } : {}),
+              ...(isolatedTextProfile === true ? { isolatedTextProfile: true } : {}),
+            }
+          : undefined,
       );
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,
@@ -1147,11 +1182,8 @@ export const AntigravityDriver: ProviderDriver<
           Effect.catch(() => Effect.logWarning("Could not save Antigravity permission modes.")),
         ),
       ...(rememberedMetadata ? { rememberedMetadata } : {}),
-      supportsTextGeneration: isAntigravityTextGenerationAvailable(profileDirectory).pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.orElseSucceed(() => false),
-      ),
+      // Text generation always runs in an isolated ephemeral GEMINI_HOME without hooks or MCP.
+      supportsTextGeneration: Effect.succeed(true),
     }).pipe(
       Effect.mapError(
         (cause) =>
@@ -1206,12 +1238,14 @@ export const AntigravityDriver: ProviderDriver<
     });
     const textGeneration = yield* makeAntigravityTextGeneration({
       profileDirectory,
+      isolatedProfile: true,
       defaultModel,
       withProcess: authFlow.withProcess,
       makeRuntime: (cwd) =>
         makeRuntime({
           cwd,
           mcpServers: [],
+          isolatedTextProfile: true,
         }),
     });
 

@@ -154,6 +154,8 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
           ? []
           : [`export T3_ACP_INITIAL_MODE=${shellQuote(options.initialMode)}`]),
         `export T3_ACP_AGENT_VERSION=${shellQuote(options.agentVersion ?? "1.5.12")}`,
+        // Agents before `agy usage` reject the subcommand; the usage probe then reports it unsupported.
+        `if [ "$1" = usage ]; then echo 'error: unexpected argument "usage" found' >&2; exit 2; fi`,
         `exec ${shellQuote(nodePath)} ${shellQuote(mockAgentPath)} "$@"`,
         "",
       ].join("\n"),
@@ -317,7 +319,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     for (const launch of launches) {
       yield* launch.handle.exitCode.pipe(Effect.ignore);
       expect(yield* launch.handle.isRunning).toBe(false);
-      if (launch.cwd) expect(yield* fs.exists(launch.cwd)).toBe(false);
+      // The usage probe runs in the instance's persistent usage home.
+      if (launch.cwd && launch.args[0] !== "usage")
+        expect(yield* fs.exists(launch.cwd)).toBe(false);
     }
   });
   return {
@@ -776,6 +780,51 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         expect(after.models).toEqual(before.models);
         expect(after.auth).toEqual(before.auth);
         expect(JSON.stringify(after)).not.toContain("sk-secret-123");
+        yield* h.assertClosed;
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "runs text generation in an isolated profile even when the instance profile has hooks and MCP",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        const configDirectory = h.path.join(h.profileDirectory, "config");
+        const acpDirectory = h.path.join(h.profileDirectory, "antigravity-acp");
+        yield* h.fs.makeDirectory(configDirectory, { recursive: true });
+        yield* h.fs.makeDirectory(acpDirectory, { recursive: true });
+        yield* h.fs.writeFileString(
+          h.path.join(configDirectory, "hooks.json"),
+          '{"guard":{"PreInvocation":[{"command":"exit 1"}]}}',
+        );
+        yield* h.fs.writeFileString(
+          h.path.join(configDirectory, "mcp_config.json"),
+          '{"mcpServers":{"ai-memory":{"command":"mem"}}}',
+        );
+        yield* h.fs.writeFileString(
+          h.path.join(acpDirectory, "antigravity-oauth-token"),
+          '{"token":{"access_token":"tok"}}',
+        );
+
+        yield* h.refresh();
+        const snapshot = yield* h.instance.snapshot.getSnapshot;
+        expect(snapshot.supportsTextGeneration).toBe(true);
+
+        const launchesBefore = h.launches.length;
+        yield* h.instance.textGeneration
+          .generateThreadTitle({
+            cwd: h.profileDirectory,
+            message: "Name this thread",
+            modelSelection: { instanceId: h.instance.instanceId, model: "gemini-test-low" },
+          })
+          .pipe(Effect.ignore);
+        const textLaunch = h.launches
+          .slice(launchesBefore)
+          .find((launch) => launch.command === h.first.executablePath);
+        expect(textLaunch).toBeDefined();
+        expect(textLaunch?.profileDirectory).toBeDefined();
+        expect(textLaunch?.profileDirectory).not.toBe(h.profileDirectory);
+        expect(yield* h.fs.exists(textLaunch!.profileDirectory!)).toBe(false);
         yield* h.assertClosed;
       }),
   );

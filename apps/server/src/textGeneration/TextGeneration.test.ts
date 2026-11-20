@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -426,4 +427,110 @@ it.effect("a provider update does not hold a branch name past its timeout", () =
     yield* Fiber.interrupt(update);
     expect((yield* generate).branch).toContain("named");
   }),
+);
+
+it.effect(
+  "prompt suggestions route through text generators and fallback like other text tasks",
+  () =>
+    Effect.gen(function* () {
+      const antigravity = ProviderInstanceId.make("antigravity_fortetec");
+      const claude = ProviderInstanceId.make("claudeAgent");
+      const router = ProviderInstanceId.make("router");
+      const calls: ModelSelection[] = [];
+      const makeInstance = (
+        instanceId: ProviderInstanceId,
+        driver: ProviderDriverKind,
+        status: "ready" | "error",
+      ): ProviderInstance => ({
+        instanceId,
+        driverKind: driver,
+        continuationIdentity: { driverKind: driver, continuationKey: instanceId },
+        displayName: undefined,
+        enabled: true,
+        snapshot: makeStaticSnapshot({
+          instanceId,
+          driver,
+          enabled: true,
+          installed: status === "ready",
+          status,
+          auth: { status: status === "ready" ? "authenticated" : "unauthenticated" },
+          version: null,
+          checkedAt: "1970-01-01T00:00:00Z",
+          models: [],
+          slashCommands: [],
+          skills: [],
+        }),
+        orchestrationAdapter: makeTestOrchestrationAdapter(instanceId, driver),
+        textGeneration: makeRecordingTextGeneration(
+          calls,
+          JSON.stringify({ suggestion: "run the tests" }),
+        ),
+      });
+      const instances = [
+        makeInstance(antigravity, ProviderDriverKind.make("antigravity"), "error"),
+        makeInstance(claude, ProviderDriverKind.make("claudeAgent"), "ready"),
+      ];
+      const service = yield* TextGeneration.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            layerProviderInstanceRegistry(instances),
+            TextGenerators.layer.pipe(
+              Layer.provide(
+                Layer.succeed(
+                  HttpClient.HttpClient,
+                  HttpClient.make((request) =>
+                    Effect.succeed(
+                      HttpClientResponse.fromWeb(
+                        request,
+                        Response.json({
+                          choices: [
+                            { message: { content: JSON.stringify({ suggestion: "from router" }) } },
+                          ],
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Layer.provide(NodeServices.layer),
+              Layer.provide(NodeCrypto.layer),
+            ),
+            layerEmptySourceControlRegistry,
+            ProviderInstallationGate.layer,
+          ).pipe(
+            Layer.provideMerge(
+              ServerSettings.layerTest({
+                providerInstances: {
+                  [antigravity]: { driver: ProviderDriverKind.make("antigravity"), config: {} },
+                  [claude]: { driver: ProviderDriverKind.make("claudeAgent"), config: {} },
+                },
+                textGenerators: {
+                  [router]: {
+                    kind: "openaiCompatible",
+                    baseUrl: "https://router.test/v1",
+                    apiKey: "test-key",
+                    enabled: true,
+                  },
+                },
+              }),
+            ),
+          ),
+        ),
+      );
+
+      const fromRouter = yield* service.generatePromptSuggestion({
+        cwd: "/tmp",
+        conversation: "AGENT:\nDone.",
+        modelSelection: { instanceId: router, model: "fast-model" },
+      });
+      expect(fromRouter).toEqual({ suggestion: "from router" });
+
+      const fromFallback = yield* service.generatePromptSuggestion({
+        cwd: "/tmp",
+        conversation: "AGENT:\nDone.",
+        modelSelection: { instanceId: antigravity, model: "gemini-4-neon" },
+      });
+      expect(fromFallback).toEqual({ suggestion: "run the tests" });
+      expect(calls.map((selection) => selection.instanceId)).toEqual([claude]);
+    }),
 );

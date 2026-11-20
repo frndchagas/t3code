@@ -49,6 +49,14 @@ export const xaiIcon: ProviderIcon = {
 
 export const providerClients = makeProviderClientRegistry([
   {
+    driverKind: ProviderDriverKind.make("antigravity"),
+    label: "Antigravity",
+    modelFamilies: ["Gemini "],
+    acpRegistryAgentIds: ["antigravity-acp"],
+    settingsSchema: AntigravitySettings,
+    nativeCommandsShadowSkills: true,
+  },
+  {
     driverKind: ProviderDriverKind.make("codex"),
     label: "Codex",
     modelFamilies: ["GPT-", "GPT "],
@@ -65,14 +73,6 @@ export const providerClients = makeProviderClientRegistry([
   cursorClient,
   fxClient,
   openCodeClient,
-  {
-    driverKind: ProviderDriverKind.make("antigravity"),
-    label: "Antigravity",
-    modelFamilies: ["Gemini "],
-    acpRegistryAgentIds: ["antigravity-acp"],
-    settingsSchema: AntigravitySettings,
-    nativeCommandsShadowSkills: true,
-  },
   kiroClient,
   museClient,
   piClient,

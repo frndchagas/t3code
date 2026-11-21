@@ -82,6 +82,46 @@ type ThinkingConfig = Omit<RawThinkingConfig, "currentValue"> & {
 /** Thinking options each model reported when selected; `null` means it has none. */
 export type AntigravityThinkingLevels = ReadonlyMap<string, ThinkingConfig | null>;
 
+function seedAntigravityThinkingLevels(
+  models: ReadonlyArray<ServerProviderModel>,
+): Map<string, ThinkingConfig | null> {
+  const levels = new Map<string, ThinkingConfig | null>();
+  const reasoningDescriptorOf = (model: ServerProviderModel) =>
+    model.capabilities?.optionDescriptors?.find(
+      (descriptor) => descriptor.type === "select" && descriptor.role === "reasoning",
+    );
+  // Older 1.3 snapshots lack `thought_level` descriptors; skip seeding `null` unless at least one model reported one.
+  const hasAnyReasoningDescriptor = models.some(
+    (model) => reasoningDescriptorOf(model) !== undefined,
+  );
+  if (!hasAnyReasoningDescriptor) return levels;
+  for (const model of models) {
+    const descriptor = reasoningDescriptorOf(model);
+    if (descriptor?.type === "select") {
+      if (descriptor.currentValue === undefined) continue;
+      levels.set(model.slug, {
+        id: descriptor.id,
+        name: descriptor.label,
+        ...(descriptor.description === undefined ? {} : { description: descriptor.description }),
+        category: "thought_level",
+        type: "select",
+        currentValue: descriptor.currentValue,
+        options: descriptor.options.map((choice) => ({
+          value: choice.id,
+          name: choice.label,
+          ...(choice.description === undefined ? {} : { description: choice.description }),
+        })),
+      });
+    } else if (
+      model.capabilities !== null &&
+      (model.capabilities.optionDescriptors?.length ?? 0) === 0
+    ) {
+      levels.set(model.slug, null);
+    }
+  }
+  return levels;
+}
+
 function thinkingCapabilities(config: ThinkingConfig | null | undefined) {
   const descriptor = config
     ? acpProviderOptionDescriptors({
@@ -255,6 +295,8 @@ interface AntigravityProviderOptions {
   readonly rememberRuntimeModes?: (modes: ReadonlyArray<RuntimeMode>) => Effect.Effect<void>;
   /** Last saved values, because passive health checks do not open an ACP session to observe slash commands or unversioned overrides. */
   readonly rememberedMetadata?: Pick<ServerProvider, "version" | "slashCommands">;
+  /** Previously cached models from this authenticated instance, used to preserve per-model thinking levels across restarts. */
+  readonly cachedModels?: ReadonlyArray<ServerProviderModel>;
 }
 
 const RUNTIME_MODES_WITHOUT_AUTO = [
@@ -321,7 +363,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   const discoveredSkills = new Map<string, ServerProvider["skills"]>();
   // Commands of folders whose draft entry a skill scan dropped, so later scans still report them.
   const workspaceCommands = new Map<string, ServerProvider["slashCommands"]>();
-  const thinkingLevels = new Map<string, ThinkingConfig | null>();
+  const thinkingLevels = seedAntigravityThinkingLevels(options.cachedModels ?? []);
   let defaultModelSlug: string | undefined;
   const observeThinkingLevels = (
     configOptions: ReadonlyArray<EffectAcpSchema.SessionConfigOption> | null | undefined,
@@ -366,7 +408,14 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     : (options.usageAccess ?? Effect.succeed(false));
   const readAccountEmail = usageAccess.pipe(
     Effect.flatMap((allowed) =>
-      allowed && options.readAccountEmail ? options.readAccountEmail : Effect.undefined,
+      allowed && options.readAccountEmail
+        ? options.readAccountEmail.pipe(
+            Effect.map((value) => {
+              const trimmed = value?.trim();
+              return trimmed ? trimmed : undefined;
+            }),
+          )
+        : Effect.undefined,
     ),
   );
   let lastUsageReadAt: number | undefined;
@@ -811,13 +860,18 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     onSessionStarted,
     onConfigOptionsUpdated,
     onAvailableCommands,
-    // The new sign-in may be another account. Clear and republish its limits so a failed read
-    // cannot fall back to them; the session start then reads the new account's limits.
-    onSignedIn: resetUsage.pipe(
+    // The new sign-in may be another account. Clear its cached thinking levels, email and limits,
+    // and republish so a failed read cannot fall back to them; the session start then reads the new account's limits.
+    onSignedIn: Effect.sync(() => {
+      thinkingLevels.clear();
+      defaultModelSlug = undefined;
+    }).pipe(
+      Effect.andThen(resetUsage),
       Effect.andThen(
         SubscriptionRef.update(metadata, (state) => {
           const { usageLimits: _previousAccount, ...draft } = state.draft;
-          return { ...state, draft };
+          const { email: _previousEmail, ...auth } = draft.auth;
+          return { ...state, draft: { ...draft, auth } };
         }),
       ),
       Effect.andThen(

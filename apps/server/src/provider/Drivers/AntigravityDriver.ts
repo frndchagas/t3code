@@ -51,6 +51,8 @@ import {
   buildAntigravityAcpSpawnInput,
   isAntigravitySignInRequiredError,
   prepareAntigravityProfile,
+  readAntigravityAccountEmail,
+  removeLegacyAntigravityToken,
   resolveAntigravityInstanceDirectories,
   type AntigravityAuthConfig,
 } from "../antigravityAuthSupport.ts";
@@ -269,6 +271,11 @@ export const AntigravityDriver: ProviderDriver<
       cachedStatus.auth.type === auth.authMethod
         ? { version: cachedStatus.version, slashCommands: cachedStatus.slashCommands }
         : undefined;
+    const clearLegacyToken = removeLegacyAntigravityToken(profileDirectory).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const cliTokenPath = path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token");
     for (const directory of [
       directories.runtimeTemp,
       path.join(profileDirectory, "antigravity-acp", "tmp"),
@@ -650,6 +657,7 @@ export const AntigravityDriver: ProviderDriver<
               "Antigravity could not finish Google sign-in. Start sign-in again.",
             );
           }
+          yield* clearLegacyToken;
         }),
       };
     });
@@ -688,12 +696,17 @@ export const AntigravityDriver: ProviderDriver<
     const authFlow: AntigravityAuth = yield* makeAntigravityAuth({
       instanceId,
       makeRuntime: makeDisposableRuntime,
-      // A new sign-in may be another account; drop any in-flight quota read first.
+      // A new sign-in may be another account; clear any stale legacy token, previous account state and in-flight quota read first.
       onAuthenticated: (started, runtime) =>
-        Effect.suspend(() => provider.onSignedIn).pipe(
+        fileSystem.exists(cliTokenPath).pipe(
+          Effect.orElseSucceed(() => false),
+          Effect.flatMap((hasCliToken) => (hasCliToken ? clearLegacyToken : Effect.void)),
+          Effect.andThen(Effect.suspend(() => provider.onSignedIn)),
           Effect.andThen(publishCatalog(started, runtime)),
         ),
-      onSignedOut: Effect.suspend(() => provider.onSignedOut),
+      onSignedOut: clearLegacyToken.pipe(
+        Effect.andThen(Effect.suspend(() => provider.onSignedOut)),
+      ),
       usesBrowser: antigravityAuthUsesBrowser(auth.authMethod),
       codeLogin,
     });
@@ -779,6 +792,29 @@ export const AntigravityDriver: ProviderDriver<
       Effect.provideService(Path.Path, path),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     );
+    const readAccountEmail = readAntigravityAccountEmail(profileDirectory, auth.authMethod).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+    const cachedSnapshot = yield* resolveProviderStatusCachePath({
+      cacheDir: host.paths.providerStatusCacheDir,
+      instanceId,
+    }).pipe(
+      Effect.provideService(Path.Path, path),
+      Effect.flatMap((filePath) =>
+        readProviderStatusCache(filePath).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+        ),
+      ),
+      Effect.orElseSucceed(() => undefined),
+    );
+    const cachedModels =
+      cachedSnapshot !== undefined &&
+      cachedSnapshot.instanceId === instanceId &&
+      cachedSnapshot.driver === DRIVER &&
+      cachedSnapshot.auth.status === "authenticated"
+        ? cachedSnapshot.models
+        : undefined;
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
@@ -810,6 +846,7 @@ export const AntigravityDriver: ProviderDriver<
       probe,
       probeUsage: usage.probe,
       clearUsage: usage.clear,
+      readAccountEmail,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>
@@ -824,6 +861,7 @@ export const AntigravityDriver: ProviderDriver<
       ...(rememberedMetadata ? { rememberedMetadata } : {}),
       // Text generation always runs in an isolated ephemeral GEMINI_HOME without hooks or MCP.
       supportsTextGeneration: Effect.succeed(true),
+      ...(cachedModels === undefined ? {} : { cachedModels }),
     }).pipe(
       Effect.mapError(
         (cause) =>

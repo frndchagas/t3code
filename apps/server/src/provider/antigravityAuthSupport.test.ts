@@ -25,6 +25,7 @@ import {
   antigravityLoginResponse,
   parseAntigravityAuthorizationUrl,
   prepareAntigravityProfile,
+  removeLegacyAntigravityToken,
 } from "./antigravityAuthSupport.ts";
 
 const authorizationUrl =
@@ -578,6 +579,51 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
       });
     }),
   );
+  it.effect("caches a successful browser preflight per spawner and runtime path", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const spawns = { count: 0 };
+      const spawner = ChildProcessSpawner.make(() =>
+        Effect.sync(() => {
+          spawns.count += 1;
+          const exitCode = Effect.succeed(ChildProcessSpawner.ExitCode(0));
+          return ChildProcessSpawner.makeHandle({
+            pid: ChildProcessSpawner.ProcessId(1),
+            exitCode,
+            exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited", code })),
+            isRunning: Effect.succeed(false),
+            kill: () => Effect.void,
+            unref: Effect.succeed(Effect.void),
+            stdin: Sink.drain,
+            stdout: Stream.empty,
+            stderr: Stream.encodeText(
+              Stream.make(
+                `${ANTIGRAVITY_AUTH_BROWSER_MARKER}"https://example.invalid/t3-antigravity-browser-preflight"\n`,
+              ),
+            ),
+            all: Stream.empty,
+            getInputFd: () => Sink.drain,
+            getOutputFd: () => Stream.empty,
+          });
+        }),
+      );
+      const prepare = () =>
+        Effect.gen(function* () {
+          const directory = yield* fs.makeTempDirectoryScoped();
+          return yield* prepareAntigravityProfile({
+            profileDirectory: path.join(directory, "profile"),
+            userHome: path.join(directory, "home"),
+            runtimeExecutablePath: "/fake/cached-node",
+            platform: "linux",
+            baseEnv: {},
+          }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+        });
+      yield* prepare();
+      yield* prepare();
+      expect(spawns.count).toBe(1);
+    }),
+  );
   it.effect(
     "prepares an isolated profile with empty config sentinels and copied auth files only",
     () =>
@@ -733,6 +779,13 @@ it.layer(NodeServices.layer)("Antigravity profile preparation", (it) => {
             ),
           ).toBe('{"refresh_token":"legacy"}');
         }
+        yield* removeLegacyAntigravityToken(sourceProfile);
+        expect(
+          yield* fs.exists(path.join(sourceProfile, "antigravity-acp", "acp_token.json")),
+        ).toBe(false);
+        expect(
+          yield* fs.exists(path.join(sourceProfile, "antigravity-acp", "antigravity-oauth-token")),
+        ).toBe(true);
       }),
   );
 });

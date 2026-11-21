@@ -395,7 +395,9 @@ const carrySavedAntigravityAccount = (
     nextProvider.installed && nextProvider.status === "warning" ? "ready" : nextProvider.status;
   const auth = nextProvider.usageLimits
     ? { ...previousProvider.auth, email: nextProvider.auth.email }
-    : previousProvider.auth;
+    : nextProvider.auth.email
+      ? { ...previousProvider.auth, email: nextProvider.auth.email }
+      : previousProvider.auth;
   return { auth, status };
 };
 

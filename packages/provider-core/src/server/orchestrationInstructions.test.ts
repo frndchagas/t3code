@@ -99,6 +99,10 @@ describe("T3 device instructions", () => {
       });
       assert.equal(text.includes("## T3 Code browser"), hasBrowserTools);
       assert.equal(
+        text.includes("`preview_recording_start`/`preview_recording_stop`"),
+        hasBrowserTools,
+      );
+      assert.equal(
         t3AcpPromptWithInstructions({ prompt: "Again.", state: next, previousState: next }),
         "Again.",
       );

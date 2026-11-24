@@ -77,4 +77,14 @@ describe("buildThreadActionMenuItems", () => {
     expect(items.find((item) => item.id === "turn-into-project")?.disabled).toBe(true);
     expect(items.find((item) => item.id === "continue-elsewhere")?.disabled).toBe(true);
   });
+  it("includes open-in-split when enabled and keeps it usable without operate scope", () => {
+    const items = buildThreadActionMenuItems({
+      ...baseState,
+      canOperate: false,
+      canOpenInSplit: true,
+    });
+    const openInSplit = items.find((item) => item.id === "open-in-split");
+    expect(openInSplit).toBeDefined();
+    expect(openInSplit?.disabled).toBeFalsy();
+  });
 });

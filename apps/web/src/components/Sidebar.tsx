@@ -182,6 +182,7 @@ import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
+import { isSameScopedThreadRef, useSplitViewStore } from "../splitViewStore";
 import {
   buildThreadRouteParams,
   resolveActiveThreadRouteRef,
@@ -3239,6 +3240,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                 ? { grouped: !!thread.group }
                 : {}),
+              canOpenInSplit: !isSameScopedThreadRef(threadRef, routeThreadRef),
               branch: thread.branch ?? null,
               isPinned,
               isSettled,
@@ -3300,6 +3302,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
+            return;
+          case "open-in-split":
+            useSplitViewStore.getState().openSplit(threadRef);
             return;
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);

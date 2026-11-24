@@ -7,6 +7,7 @@ import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
+  | "open-in-split"
   | "find"
   | "popout"
   | "new-thread-on-branch"
@@ -155,6 +156,7 @@ export type SidebarThreadMenuState = Omit<
   "canFind" | "autoSettleEnabled" | "groups" | "supports"
 > & {
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
+  readonly canOpenInSplit?: boolean;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
 };
@@ -165,6 +167,7 @@ export type SidebarThreadMenuState = Omit<
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
+    "open-in-split",
     "find",
     "organize",
     "hand-off",
@@ -492,6 +495,9 @@ export function buildSidebarThreadMenuItems(
       ),
     ],
     [
+      ...(state.canOpenInSplit
+        ? [{ id: "open-in-split" as const, label: resolve(msg("Open in split view")) }]
+        : []),
       ...(state.canPopout
         ? [
             {

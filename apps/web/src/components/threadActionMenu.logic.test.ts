@@ -85,6 +85,18 @@ describe("buildThreadActionMenuItems", () => {
 });
 
 describe("buildSidebarThreadMenuItems", () => {
+  it("includes open-in-split when enabled and keeps it usable without operate scope", () => {
+    const items = buildSidebarThreadMenuItems({
+      confirmsDelete: true,
+      ...baseState,
+      canOperate: false,
+      canOpenInSplit: true,
+    });
+    const openInSplit = items.find((item) => item.id === "open-in-split");
+    expect(openInSplit).toBeDefined();
+    expect(openInSplit?.disabled).toBeFalsy();
+  });
+
   it("keeps guest sharing, copying and triage open to read-only clients", () => {
     const items = buildSidebarThreadMenuItems({
       ...baseState,

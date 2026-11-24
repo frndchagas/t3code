@@ -227,6 +227,7 @@ import {
   withoutConversationSurfaces,
   useRightPanelStore,
 } from "../rightPanelStore";
+import { useSplitViewStore } from "../splitViewStore";
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
 import { ThreadPreviewMiniPlayerHost } from "./preview/ThreadPreviewMiniPlayerHost";
 import { useThreadPreviewCanvasSource } from "./preview/threadPreviewMiniPlayerState";
@@ -4039,6 +4040,10 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const handleUnreadyDroppedImagesStable = useStableCallback(handleUnreadyDroppedImages);
+  const splitViewOpen = useSplitViewStore((state) => state.isOpen);
+  const toggleSplitViewStable = useStableCallback(() => {
+    useSplitViewStore.getState().toggleSplit();
+  });
   // Above the early return, where React Compiler can cache it for the side chat pane.
   const sideChatParentPanel = {
     hostRef: scopeThreadRef(environmentId, threadId),
@@ -4109,6 +4114,9 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
+    showSplitViewControl: !embedded && isServerThread,
+    splitViewOpen,
+    onToggleSplitView: toggleSplitViewStable,
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),

@@ -1736,6 +1736,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const inlineProviderIcon = shows("agents") ? (
+    <span
+      aria-hidden
+      data-testid="sidebar-row-provider-icon"
+      className="inline-flex shrink-0 items-center gap-1"
+    >
+      {providerIcon}
+    </span>
+  ) : null;
 
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
@@ -1785,7 +1794,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder ? null : (
+            {inFolder ? (
+              multiline ? null : (
+                inlineProviderIcon
+              )
+            ) : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
@@ -1804,7 +1817,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {draftIndicator}
             {title}
-            {multiline ? titleLineItems : null}
+            {multiline ? titleLineItems : inFolder ? null : inlineProviderIcon}
             {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}

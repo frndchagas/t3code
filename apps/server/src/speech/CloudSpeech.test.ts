@@ -3,10 +3,12 @@ import { it } from "@effect/vitest";
 import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, SecretProviderId } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vite-plus/test";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
@@ -280,4 +282,46 @@ it.effect("uploads to OpenRouter only for a listed exact model, as zero-retentio
     expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
     expect(wav.readInt16LE(46)).toBe(16384);
   }),
+);
+
+it.effect(
+  "sends OpenAI chunking_strategy on long audio, forwards speechPrompt, and retries transient failures",
+  () =>
+    Effect.gen(function* () {
+      let attempts = 0;
+      const upstream = vi.fn<typeof fetch>(async () => {
+        attempts += 1;
+        if (attempts === 1) return new Response("service unavailable", { status: 503 });
+        if (attempts === 2) throw new Error("network reset");
+        return Response.json({ text: "salário do IFMA via Pix" });
+      });
+      const service = yield* CloudSpeech.CloudSpeech.pipe(
+        Effect.provide(
+          CloudSpeech.layer.pipe(
+            Layer.provide(FetchHttpClient.layer),
+            Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+            Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+          ),
+        ),
+      );
+      yield* service.setKey("openai", Redacted.make("openai-key"));
+      const longPcm = new Uint8Array(new Float32Array(30 * 16_000 + 1).buffer);
+      const fiber = yield* Effect.forkChild(
+        service
+          .transcribe("openai", longPcm, {
+            ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+            speechLanguage: "pt",
+            speechPrompt: "  Português do Brasil com termos técnicos: IFMA, Pix.  ",
+          })
+          .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+      );
+      yield* TestClock.adjust("500 millis");
+      yield* TestClock.adjust("1000 millis");
+      expect(yield* Fiber.join(fiber)).toBe("salário do IFMA via Pix");
+      expect(upstream).toHaveBeenCalledTimes(3);
+      const form = upstream.mock.calls[2]![1]?.body as FormData;
+      expect(form.get("chunking_strategy")).toBe("auto");
+      expect(form.get("prompt")).toBe("Português do Brasil com termos técnicos: IFMA, Pix.");
+      expect(form.get("languages[]")).toBe("pt");
+    }),
 );

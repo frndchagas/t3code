@@ -42,6 +42,12 @@ export function VoiceInputErrorPill(props: {
   const openSettings = props.errorAction === "settings";
   const compact = props.size === "compact";
   const errorLabel = props.errorCode ? VOICE_ERROR_LABELS[props.errorCode] : undefined;
+  const visibleLabel =
+    props.errorCode === "transcription-failed" && props.error
+      ? props.error
+      : errorLabel
+        ? m(errorLabel)
+        : (props.error ?? gt`Voice input failed`);
   const action = openSettings
     ? { label: gt`Open voice settings`, text: gt`Settings` }
     : props.errorCode === "transcription-failed"
@@ -84,7 +90,7 @@ export function VoiceInputErrorPill(props: {
         label={message}
       >
         <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-        <span className="truncate">{errorLabel ? m(errorLabel) : gt`Voice input failed`}</span>
+        <span className="truncate">{visibleLabel}</span>
       </SharedTooltipTrigger>
       {props.errorAction ? (
         <Button

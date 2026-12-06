@@ -9272,7 +9272,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9281,7 +9285,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9290,7 +9298,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9299,7 +9311,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -14730,7 +14746,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -16576,7 +16602,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17346,7 +17379,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -25150,5 +25188,38 @@
   "50423d47fe8e463f": "Ta kopia nie może instalować aktualizacji. Uruchom plik AppImage bezpośrednio lub zainstaluj pakiet .deb w Ubuntu lub Debianie.",
   "c38ec1ad5100c82e": "Wymagana ręczna aktualizacja",
   "bfd4ecb7c3b3287e": "Otwórz stronę pobierania",
-  "f463760dbdf1e4fa": ["Zaktualizuj ręcznie T3 Code do wersji ", ["version"], " na tym komputerze."]
+  "f463760dbdf1e4fa": [
+    "Zaktualizuj ręcznie T3 Code do wersji ",
+    ["version"],
+    " na tym komputerze."
+  ],
+  "b00b84fd46d9ecba": "Open in split view",
+  "b480ed20ee87970d": "Toggle split view",
+  "97d5129dc2c6f78d": "Search threads…",
+  "b5dc466b815f09cc": "Choose a thread…",
+  "89d0d1a273e45b82": "Swap split panes",
+  "f70d10c5268a1800": "Open as main thread",
+  "2098421588a72bac": "Close split view",
+  "c525fbad6ad95708": "No other threads available.",
+  "faee7943bdbc24cc": "Swap split panes",
+  "195a04b89921df51": "Open as main thread",
+  "209b58d9c0e19f5d": "Close split view",
+  "23edd74adb632742": "Split view",
+  "780a6dd89081912b": "Pick a thread to run side by side.",
+  "2fd79a80429b6d74": "After each reply, a model reads the thread and suggests your next message in the empty composer, for every provider. Tab or Right Arrow uses it, Esc hides it. Costs one extra model call per reply.",
+  "58d9e14b8dfed659": "Prompt suggestion model not saved",
+  "30bf970e045f5183": "Model that writes the suggestions. Off uses each thread's own model.",
+  "5c287fc5e6c6e32d": "Prompt suggestion model",
+  "2e722d8e1308f947": "Use a separate prompt suggestion model",
+  "4006a39ec1b36b48": "Your preferences for suggestions, such as language, length, or what to leave out.",
+  "212aec74b2af9589": "Reset prompt suggestion instructions",
+  "f057498333ede34f": "Prompt suggestion instructions",
+  "f6f2106fc4bb48ac": "Write in Portuguese. Prefer one concrete next step over a summary.",
+  "09b8bc9db47c66ea": "Connect an environment to choose its prompt suggestion model.",
+  "67db6361eb236f77": "Recognition context",
+  "b11a86fe9371b5b4": "Optional hints for OpenAI, such as languages you mix, domain jargon, or proper nouns.",
+  "62674f6e41906aee": "e.g. Brazilian Portuguese with English engineering terms, acronyms, and product names.",
+  "60a824fda420cc5f": "speech voice openai prompt context hints vocabulary jargon",
+  "527b5d8b9ab839c2": "next message prompt suggestion model provider",
+  "980c45b95572ceb4": "next message prompt suggestion preferences language custom"
 }

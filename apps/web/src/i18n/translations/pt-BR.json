@@ -8435,7 +8435,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitação de alteração", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "solicitação de alteração",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8444,7 +8448,11 @@
           [
             "term",
             "select",
-            { "cr": "solicitações de alteração", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "solicitações de alteração",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -13669,7 +13677,17 @@
   "ec4bf0bce12d6b9c": "Vinculando...",
   "3e42814d5a07cf27": "Vincular",
   "2fa87a620c5db1e0": "Vincular pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " quer mesclar em ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " quer mesclar em ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Não foi possível salvar o acesso dos mantenedores",
   "0132728080519974": [
     "Falha ao copiar o link ",
@@ -15328,7 +15346,14 @@
   "90084d8fffa782d8": "Vinculado por você",
   "d7ed527e069220cf": "Criado a partir desta thread",
   "8f6d43742110dd63": "Vinculado pelo agente",
-  "a3d03da7c8b9912e": ["vinculado", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "vinculado",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Encontrado na pilha",
   "edd5611a96a67013": "Dispensado",
   "3d6039f3e56f6448": "Aguardando o estado do host",
@@ -15361,10 +15386,24 @@
   "5f029a6440de2840": "Itens vinculados indisponíveis",
   "f4c3f09d10b451b3": "O ambiente da thread não está disponível.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " vinculado"], "other": [["count"], " vinculados"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " vinculado"],
+        "other": [["count"], " vinculados"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " aberto"], "other": [["count"], " abertos"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aberto"],
+        "other": [["count"], " abertos"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Acompanhando: o agente é ativado quando as verificações terminam, alguém comenta ou o branch entra em conflito",
   "15a560968264b0ed": "Abrir",
@@ -16057,7 +16096,16 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -23738,8 +23786,21 @@
   "a0a40e4f3b7652dd": ["Entradas do ", ["label"]],
   "6bfbb7478e35f0f6": "dicionário",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Não foi possível inserir as instruções da habilidade. Escolha um arquivo de habilidade local completo e legível.",
   "c626556267b04869": "O ditado não foi enviado. Proteja ou remova as chaves do rascunho original e envie novamente.",
@@ -23763,11 +23824,21 @@
     " nas configurações de Controle de versão."
   ],
   "a21254b9f28477f8": ["Conta do ", ["label"], " para ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Padrão (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Padrão (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Padrão",
   "9074ac3bf0bf490a": [
     "Este login não está mais conectado, então ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " usa a conta padrão."
   ],
   "4e1b110c75783939": "Remover substituição",
@@ -23783,5 +23854,34 @@
   "4b0d04596075e4c8": "Todos os repositórios usam a conta padrão. Adicione uma substituição para usar outro login em um proprietário ou repositório.",
   "1c62629150f90c20": "Todos os repositórios deste proprietário",
   "d474542c17ada902": "Adicionar substituição",
-  "8077d6efcae6cf94": "Carregando issues"
+  "8077d6efcae6cf94": "Carregando issues",
+  "b00b84fd46d9ecba": "Open in split view",
+  "b480ed20ee87970d": "Toggle split view",
+  "97d5129dc2c6f78d": "Search threads…",
+  "b5dc466b815f09cc": "Choose a thread…",
+  "89d0d1a273e45b82": "Swap split panes",
+  "f70d10c5268a1800": "Open as main thread",
+  "2098421588a72bac": "Close split view",
+  "c525fbad6ad95708": "No other threads available.",
+  "faee7943bdbc24cc": "Swap split panes",
+  "195a04b89921df51": "Open as main thread",
+  "209b58d9c0e19f5d": "Close split view",
+  "23edd74adb632742": "Split view",
+  "780a6dd89081912b": "Pick a thread to run side by side.",
+  "2fd79a80429b6d74": "After each reply, a model reads the thread and suggests your next message in the empty composer, for every provider. Tab or Right Arrow uses it, Esc hides it. Costs one extra model call per reply.",
+  "58d9e14b8dfed659": "Prompt suggestion model not saved",
+  "30bf970e045f5183": "Model that writes the suggestions. Off uses each thread's own model.",
+  "5c287fc5e6c6e32d": "Prompt suggestion model",
+  "2e722d8e1308f947": "Use a separate prompt suggestion model",
+  "4006a39ec1b36b48": "Your preferences for suggestions, such as language, length, or what to leave out.",
+  "212aec74b2af9589": "Reset prompt suggestion instructions",
+  "f057498333ede34f": "Prompt suggestion instructions",
+  "f6f2106fc4bb48ac": "Write in Portuguese. Prefer one concrete next step over a summary.",
+  "09b8bc9db47c66ea": "Connect an environment to choose its prompt suggestion model.",
+  "67db6361eb236f77": "Contexto de reconhecimento",
+  "b11a86fe9371b5b4": "Dicas opcionais para a OpenAI, como idiomas misturados, termos técnicos ou nomes próprios.",
+  "62674f6e41906aee": "ex.: Português do Brasil com termos técnicos em inglês, siglas e nomes de produtos.",
+  "60a824fda420cc5f": "fala voz openai prompt contexto dicas vocabulário jargão",
+  "527b5d8b9ab839c2": "next message prompt suggestion model provider",
+  "980c45b95572ceb4": "next message prompt suggestion preferences language custom"
 }

@@ -356,6 +356,9 @@ export type SpeechPostProcessingPromptSettings = typeof SpeechPostProcessingProm
 /** A word the person says to flag a spoken correction, such as "sorry" or "err". */
 export const SpeechCorrectionCue = Schema.String.check(Schema.isMaxLength(50));
 
+/** Free-form recognition context sent to cloud providers that support prompting (e.g. OpenAI). */
+export const SpeechTranscriptionPrompt = Schema.String.check(Schema.isMaxLength(500));
+
 /** Recognition preferences that travel with every recording. */
 export const SpeechTranscriptionOptions = Schema.Struct({
   speechLanguage: SpeechLanguage,
@@ -363,6 +366,8 @@ export const SpeechTranscriptionOptions = Schema.Struct({
   speechCustomWords: SpeechCustomWords,
   /** Recognition-only terms, such as the project name; never rewrite the transcript. */
   speechHints: Schema.optionalKey(Schema.Array(SpeechCustomWord).check(Schema.isMaxLength(8))),
+  /** Optional recognition context/domain prompt for providers that support it. */
+  speechPrompt: Schema.optionalKey(SpeechTranscriptionPrompt),
   speechRemoveFillerWords: Schema.Boolean,
   /** Preserve this cue for separately consented transcript cleanup. */
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),

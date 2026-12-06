@@ -42,7 +42,7 @@ export const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {
 };
 
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
-export const MOBILE_EXTRA_THEMES: ReadonlyArray<ThemeDefinition> = [SYNARA_MOBILE_THEME];
+const MOBILE_EXTRA_THEMES: ReadonlyArray<ThemeDefinition> = [SYNARA_MOBILE_THEME];
 export const MOBILE_CUSTOM_THEME_IDS = [...BUILT_IN_THEME_IDS, "synara"] as const;
 export type MobileCustomThemeId = BuiltInThemeId | "synara";
 export type MobilePaletteThemeId = SharedMobileThemeId | "synara";

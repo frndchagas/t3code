@@ -323,10 +323,17 @@ it.effect("keeps what the provider said on a failed transcription, for the serve
         })
         .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
     );
-    upstream.mockRejectedValueOnce(new TypeError("fetch failed"));
-    expect((yield* failure).cause).toBeDefined();
-    upstream.mockResolvedValueOnce(new Response("upstream overloaded", { status: 500 }));
-    expect((yield* failure).cause).toBeDefined();
+    const runRetriedFailure = Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(failure);
+      yield* TestClock.adjust("500 millis");
+      yield* TestClock.adjust("1000 millis");
+      return yield* Fiber.join(fiber);
+    });
+    upstream.mockRejectedValue(new TypeError("fetch failed"));
+    expect((yield* runRetriedFailure).cause).toBeDefined();
+    upstream.mockImplementation(async () => new Response("upstream overloaded", { status: 500 }));
+    expect((yield* runRetriedFailure).cause).toBeDefined();
+    upstream.mockReset();
     upstream.mockResolvedValueOnce(Response.json({ transcript: "hello" }));
     expect((yield* failure).cause).toBeDefined();
   }),
@@ -430,4 +437,48 @@ it.effect(
       expect(catalogRequests).toBe(1);
     }).pipe(Effect.provide(cloudLayer), Effect.provideService(FetchHttpClient.Fetch, upstream));
   },
+);
+
+it.effect(
+  "sends OpenAI chunking_strategy on long audio, forwards speechPrompt, and retries transient failures",
+  () =>
+    Effect.gen(function* () {
+      let attempts = 0;
+      const upstream = vi.fn<typeof fetch>(async () => {
+        attempts += 1;
+        if (attempts === 1) return new Response("service unavailable", { status: 503 });
+        if (attempts === 2) throw new Error("network reset");
+        return Response.json({ text: "salário do IFMA via Pix" });
+      });
+      const service = yield* CloudSpeech.CloudSpeech.pipe(
+        Effect.provide(
+          CloudSpeech.layer.pipe(
+            Layer.provide(SecretResolverLayer.layer),
+            Layer.provide(NodeCrypto.layerSecureRandom),
+            Layer.provide(NodeServices.layer),
+            Layer.provide(FetchHttpClient.layer),
+            Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
+          ),
+        ),
+      );
+      yield* service.setKey("openai", Redacted.make("openai-key"));
+      const longPcm = new Uint8Array(new Float32Array(30 * 16_000 + 1).buffer);
+      const fiber = yield* Effect.forkChild(
+        service
+          .transcribe("openai", longPcm, {
+            ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+            speechLanguage: "pt",
+            speechPrompt: "  Português do Brasil com termos técnicos: IFMA, Pix.  ",
+          })
+          .pipe(Effect.provideService(FetchHttpClient.Fetch, upstream)),
+      );
+      yield* TestClock.adjust("500 millis");
+      yield* TestClock.adjust("1000 millis");
+      expect(yield* Fiber.join(fiber)).toBe("salário do IFMA via Pix");
+      expect(upstream).toHaveBeenCalledTimes(3);
+      const form = upstream.mock.calls[2]![1]?.body as FormData;
+      expect(form.get("chunking_strategy")).toBe("auto");
+      expect(form.get("prompt")).toBe("Português do Brasil com termos técnicos: IFMA, Pix.");
+      expect(form.get("languages[]")).toBe("pt");
+    }),
 );

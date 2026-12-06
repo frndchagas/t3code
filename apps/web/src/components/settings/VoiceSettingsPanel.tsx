@@ -1513,6 +1513,8 @@ export function VoiceSettingsPanel() {
           model || destination.cloudProvider || destination.device
             ? undefined
             : "voice-transcription-destination",
+        "speech-prompt":
+          destination.cloudProvider === "openai" ? undefined : "voice-transcription-destination",
         "speech-models": prepared ? undefined : "voice-transcription-destination",
         "speech-hardware": prepared && model ? undefined : "voice-transcription-destination",
         "speech-streaming": prepared && model ? undefined : "voice-transcription-destination",
@@ -1765,6 +1767,29 @@ export function VoiceSettingsPanel() {
             }
           />
         )}
+        {destination.cloudProvider === "openai" ? (
+          <SettingsRow
+            {...setting("speech-prompt")}
+            title={gt`Recognition context`}
+            description={gt`Optional hints for OpenAI, such as languages you mix, domain jargon, or proper nouns.`}
+          >
+            <div className="mt-3 pb-2">
+              <Textarea
+                key={settings.speechPrompt}
+                defaultValue={settings.speechPrompt}
+                rows={2}
+                maxLength={500}
+                aria-label={gt`Recognition context`}
+                placeholder={gt`e.g. Brazilian Portuguese with English engineering terms, acronyms, and product names.`}
+                onBlur={(event) => {
+                  const next = event.target.value.trim();
+                  if (next !== settings.speechPrompt)
+                    void updateClientSettings({ speechPrompt: next });
+                }}
+              />
+            </div>
+          </SettingsRow>
+        ) : null}
         <SettingsRow
           {...setting("speech-dictionary")}
           title={gt`Your dictionary`}

@@ -146,6 +146,40 @@ describe("environment voice input", () => {
     ]);
   });
 
+  it("retries failed streaming finish via batch transcription using the retained recording", async () => {
+    const finish = vi.fn(async () => {
+      throw new Error("The voice connection closed.");
+    });
+    const transcribe = vi.fn(async () => "recovered from stream");
+    const harness = createHarness({
+      retryFailedRecording: true,
+      getTranscriber: () => ({
+        prepare: async () => ({
+          locale: "pt",
+          transcribe,
+          streaming: { finish },
+        }),
+      }),
+    });
+    await harness.controller.start();
+    await harness.controller.stop();
+    expect(harness.controller.currentState).toMatchObject({
+      phase: "error",
+      errorCode: "transcription-failed",
+      errorAction: "retry",
+    });
+    expect(harness.deleted).toEqual([]);
+
+    await harness.controller.start();
+    expect(finish).toHaveBeenCalledOnce();
+    expect(transcribe).toHaveBeenCalledExactlyOnceWith("file:///voice.m4a", {
+      signal: expect.any(AbortSignal),
+    });
+    expect(harness.recorder.record).toHaveBeenCalledOnce();
+    expect(harness.commits[0]?.text).toBe("hello recovered from stream");
+    expect(harness.deleted).toEqual(["file:///voice.m4a"]);
+  });
+
   it("commits the raw transcript once when cleanup is skipped", async () => {
     const started = deferred<void>();
     const processed = deferred<string>();

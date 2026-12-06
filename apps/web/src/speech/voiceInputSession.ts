@@ -181,11 +181,13 @@ export class VoiceInputSession {
               }
             : null,
         };
+        const prompt = settings.speechPrompt.trim();
         return {
           speechLanguage: settings.speechLanguage,
           speechTranslateToEnglish: settings.speechTranslateToEnglish,
           speechCustomWords,
           ...(speechHints.length > 0 ? { speechHints } : {}),
+          ...(prompt ? { speechPrompt: prompt } : {}),
           speechRemoveFillerWords: settings.speechRemoveFillerWords,
           ...(cue.trim() ? { speechCorrectionWord: cue } : {}),
           speechSilenceFiltering: settings.speechSilenceFiltering,

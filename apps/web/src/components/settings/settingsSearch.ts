@@ -705,6 +705,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("speech voice translate english auto detect")],
   },
   {
+    id: "speech-prompt",
+    title: msg("Recognition context"),
+    to: "/settings/voice",
+    searchTerms: [msg("speech voice openai prompt context hints vocabulary jargon")],
+  },
+  {
     id: "speech-dictionary",
     title: msg("Dictionary"),
     to: "/settings/voice",

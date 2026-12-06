@@ -630,13 +630,14 @@ export class VoiceInputController {
             this.dependencies.retryFailedRecording &&
             errorCode(error) !== "preparation-failed" &&
             !this.liveTranscription &&
-            !transcription.streaming &&
             recordingUri
           ) {
             this.retryRecording = {
               uri: recordingUri,
               ownerKey: capturedDraft.ownerKey,
-              transcription,
+              transcription: transcription.streaming
+                ? { locale: transcription.locale, transcribe: transcription.transcribe }
+                : transcription,
             };
           }
           this.setFailure(transcriptionFailure(error, this.resolve), "retry");

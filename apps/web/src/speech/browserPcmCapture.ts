@@ -15,7 +15,9 @@ import { m } from "../i18n/messages";
 const isVoiceTranscriptionError = Schema.is(VoiceTranscriptionError);
 
 type PreparedBrowserTranscription = PreparedVoiceTranscription & {
-  readonly streaming?: VoiceStreamingSession & { readonly feed: (pcm: Float32Array) => void };
+  readonly streaming?:
+    | (VoiceStreamingSession & { readonly feed: (pcm: Float32Array) => void })
+    | undefined;
 };
 
 export function createBrowserPcmCapture(
@@ -111,8 +113,8 @@ export function createBrowserPcmCapture(
             input.onLevel(data);
             return;
           }
-          if (feed) feed(data);
-          else chunks.push(data);
+          chunks.push(data);
+          feed?.(data);
         };
         node.onprocessorerror = () => {
           stopped?.reject(new Error(m(msg("Microphone processing failed."))));
@@ -157,7 +159,7 @@ export function createBrowserPcmCapture(
       worklet.port.postMessage("stop");
       try {
         await pending;
-        if (!feed && chunks.length) {
+        if (chunks.length) {
           const blob = new Blob(chunks, { type: "application/octet-stream" });
           recordingUri = URL.createObjectURL(blob);
         }
@@ -183,17 +185,16 @@ export function createBrowserPcmCapture(
           acceptingAudio = false;
         };
         const canStream = () => acceptingAudio && !options.signal.aborted;
-        let streaming: VoiceStreamingSession | undefined;
+        let streamAttached = false;
         let destination: PreparedBrowserTranscription | undefined;
         const pending = prepare(options, canStream)
           .then((prepared) => {
             options.signal.throwIfAborted();
             destination = prepared;
             if (canStream() && prepared.streaming) {
-              streaming = prepared.streaming;
-              feed = prepared.streaming.feed;
+              streamAttached = true;
+              feed = (pcm) => prepared.streaming?.feed(pcm);
               for (const chunk of chunks) feed(chunk);
-              chunks = [];
             }
             return prepared;
           })
@@ -214,7 +215,7 @@ export function createBrowserPcmCapture(
             return destination?.locale ?? "auto";
           },
           get streaming() {
-            return streaming;
+            return streamAttached ? destination?.streaming : undefined;
           },
           async transcribe(uri, transcriptionOptions) {
             const prepared = await pending;

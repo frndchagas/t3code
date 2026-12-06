@@ -133,19 +133,30 @@ export function createBrowserVoiceInputPlatform(input: {
     }
     const url = await runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared), options);
     if (!canStream()) return batch;
+    let liveStream: ReturnType<typeof openSpeechStream> | undefined;
+    liveStream = openSpeechStream({
+      url,
+      canSend: input.hasAudioConsent,
+      options: recordingOptions,
+      audioEncoding: status.supportsStreamPcm16 ? "pcm16" : "float32",
+      partialText: input.getPartialText?.() ?? true,
+      signal: options.signal,
+      onText: input.onText,
+      onError: (error) => {
+        if (canStream() && input.hasAudioConsent()) {
+          // Keep capturing locally so stop() transcribes the full recording over HTTP instead of losing audio.
+          liveStream = undefined;
+          return;
+        }
+        input.onError(error.message);
+      },
+    });
     return {
       locale: nativeStreaming ? language : batchLocale,
       transcribe: transcribeRecording,
-      streaming: openSpeechStream({
-        url,
-        canSend: input.hasAudioConsent,
-        options: recordingOptions,
-        audioEncoding: status.supportsStreamPcm16 ? "pcm16" : "float32",
-        partialText: input.getPartialText?.() ?? true,
-        signal: options.signal,
-        onText: input.onText,
-        onError: (error) => input.onError(error.message),
-      }),
+      get streaming() {
+        return liveStream;
+      },
     };
   });
 }

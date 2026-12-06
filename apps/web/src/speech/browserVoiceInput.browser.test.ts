@@ -228,8 +228,93 @@ it("streams the opening audio in order when the destination becomes ready during
   microphone.feed(continuing);
   await platform.recorder.stop();
   expect(feed.mock.calls).toEqual([[opening], [continuing]]);
-  expect(platform.recorder.uri).toBeNull();
+  expect(platform.recorder.uri).not.toBeNull();
   await expect(transcription.streaming?.finish({ signal: abort.signal })).resolves.toBe("hello");
+  platform.deleteRecording(platform.recorder.uri!);
+  expect(platform.recorder.uri).toBeNull();
+});
+
+it("falls back to HTTP batch transcription when buffered streaming disconnects mid-recording", async () => {
+  using microphone = capture();
+  let socket: EventTarget | undefined;
+  using _socket = stubGlobal(
+    "WebSocket",
+    class extends EventTarget {
+      constructor() {
+        super();
+        socket = this;
+      }
+      send() {}
+      close() {}
+    },
+  );
+  const requests: Uint8Array[] = [];
+  const fetch = globalThis.fetch;
+  using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/api/voice/status"))
+      return Response.json({
+        ...status,
+        supportsStreaming: false,
+        supportsBufferedStreaming: true,
+      });
+    if (request.url.includes("/api/auth/websocket-ticket/"))
+      return Response.json({ ticket: "stream-ticket", expiresAt: "2030-01-01T00:00:00.000Z" });
+    if (request.url.endsWith("/api/voice/transcribe")) {
+      requests.push(decodeSpeechPcmRequest(new Uint8Array(await request.arrayBuffer())).pcm);
+      return Response.json({ text: "salário do IFMA" });
+    }
+    return fetch(input, init);
+  });
+  const onError = vi.fn();
+  const commitDraft = vi.fn();
+  const platform = createBrowserVoiceInputPlatform({
+    prepared,
+    hasAudioConsent: () => true,
+    getStreamingEnabled: () => false,
+    getTranscriptionOptions: () => ({
+      ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+      speechLanguage: "pt",
+    }),
+    getMicrophoneId: () => "",
+    onLevel() {},
+    onText() {},
+    onError,
+  });
+  const controller = new VoiceInputController({
+    recorder: platform.recorder,
+    retryFailedRecording: true,
+    getTranscriber: () => platform.transcriber,
+    requestPermission: async () => ({ granted: true, canAskAgain: true }),
+    configureRecording: async () => {},
+    releaseRecording: async () => platform.cancelRecording(),
+    deleteRecording: platform.deleteRecording,
+    readDraft: () => ({
+      ownerKey: "draft",
+      text: "",
+      selection: { start: 0, end: 0 },
+    }),
+    commitDraft,
+    onStateChange() {},
+  });
+  using _controller = { [Symbol.dispose]: () => controller.dispose() };
+  await controller.start();
+  await vi.waitFor(() => expect(socket).toBeDefined());
+  microphone.feed(new Float32Array([0.1, 0.2]));
+  socket!.dispatchEvent(new Event("close"));
+  expect(controller.currentState.phase).toBe("recording");
+  expect(onError).not.toHaveBeenCalled();
+  microphone.feed(new Float32Array([0.3, 0.4]));
+  await controller.stop();
+  expect(controller.currentState.phase).toBe("idle");
+  expect(commitDraft).toHaveBeenCalledWith("salário do IFMA", { start: 15, end: 15 });
+  expect(requests).toHaveLength(1);
+  expect([...new Float32Array(requests[0]!.slice().buffer)]).toEqual([
+    Math.fround(0.1),
+    Math.fround(0.2),
+    Math.fround(0.3),
+    Math.fround(0.4),
+  ]);
 });
 
 it.each([

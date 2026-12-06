@@ -27,6 +27,7 @@ import {
   effectiveSpeechLanguage,
   encodeSpeechWav,
 } from "@t3tools/shared/speech";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
@@ -156,6 +157,13 @@ const authorize = (provider: CloudSpeechProvider, key: string) =>
     : HttpClientRequest.bearerToken(Redacted.make(key));
 const OPENROUTER_CATALOG_URL =
   "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
+const OPENAI_LONG_AUDIO_SAMPLES = 30 * 16_000;
+const MAX_TRANSIENT_ATTEMPTS = 3;
+const RETRY_BASE_DELAY_MS = 500;
+const MAX_RETRY_AFTER_MS = 5_000;
+const TRANSCRIBE_TIMEOUT_MS = 2 * 60 * 1_000;
+const MIN_RETRY_HEADROOM_MS = 5_000;
+const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const isApiKey = Schema.is(CloudSpeechApiKey);
 const isModelId = Schema.is(CloudSpeechModelId);
 const sameCredential = Schema.toEquivalence(SettingsSecretValue);
@@ -221,6 +229,16 @@ const CLOUD_SYNTHESIS_TEXT_LIMIT = 1000;
 const XAI_SPEECH_RATE = 24_000;
 const SYNTHESIS_STALL_TIMEOUT = "30 seconds";
 
+function retryDelayMs(attempt: number, retryAfterHeader: string | undefined): number {
+  if (retryAfterHeader) {
+    const seconds = Number(retryAfterHeader);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(Math.round(seconds * 1_000), MAX_RETRY_AFTER_MS);
+    }
+  }
+  return RETRY_BASE_DELAY_MS * 2 ** (attempt - 1);
+}
+
 function elevenLabsAudioBody(audio: File, language: string, options: SpeechTranscriptionOptions) {
   const form = new FormData();
   form.set("model_id", endpoints.elevenlabs.model);
@@ -241,6 +259,7 @@ function elevenLabsAudioBody(audio: File, language: string, options: SpeechTrans
 function audioBody(
   provider: "openai" | "xai",
   audio: File,
+  sampleCount: number | undefined,
   language: string,
   options: SpeechTranscriptionOptions,
 ) {
@@ -253,6 +272,13 @@ function audioBody(
     provider === "openai" ? (term) => !/[<>\r\n]/.test(term) : undefined,
   )) {
     form.append(provider === "openai" ? "keywords[]" : "keyterm", term);
+  }
+  if (provider === "openai") {
+    if (sampleCount !== undefined && sampleCount > OPENAI_LONG_AUDIO_SAMPLES) {
+      form.set("chunking_strategy", "auto");
+    }
+    const prompt = options.speechPrompt?.trim();
+    if (prompt) form.set("prompt", prompt);
   }
   if (provider === "xai") {
     if (language !== "auto") form.set("format", "true");
@@ -832,6 +858,12 @@ export const layer = Layer.effect(
           (reason, cause) => new CloudSpeechError({ provider, reason, cause }),
         );
         const format = encoding === "m4a" ? "m4a" : "wav";
+        const sampleCount =
+          encoding === "m4a"
+            ? undefined
+            : encoding === "pcm16"
+              ? pcm.byteLength / Int16Array.BYTES_PER_ELEMENT
+              : pcm.byteLength / Float32Array.BYTES_PER_ELEMENT;
         const file = () =>
           new File(
             [
@@ -842,40 +874,84 @@ export const layer = Layer.effect(
             `dictation.${format}`,
             { type: format === "m4a" ? "audio/mp4" : "audio/wav" },
           );
-        const request = HttpClientRequest.post(endpoints[provider].url).pipe(
-          authorize(provider, key),
-          provider === "openrouter"
-            ? openRouterBody(model!, audio, language, format)
-            : provider === "elevenlabs"
-              ? elevenLabsAudioBody(file(), language, options)
-              : audioBody(provider, file(), language, options),
-        );
-        const unavailable = (cause: unknown) =>
+        const buildRequest = () =>
+          HttpClientRequest.post(endpoints[provider].url).pipe(
+            authorize(provider, key),
+            provider === "openrouter"
+              ? openRouterBody(model!, audio, language, format)
+              : provider === "elevenlabs"
+                ? elevenLabsAudioBody(file(), language, options)
+                : audioBody(provider, file(), sampleCount, language, options),
+          );
+        const unavailable = (cause?: unknown) =>
           new CloudSpeechError({ provider, reason: "unavailable", cause });
-        // A catalog fetch or vault lookup may have outlived the credential it started with.
-        const current = (yield* credentials)[provider];
-        if (!source || !current || !sameCredential(source, current))
-          return yield* new CloudSpeechError({
+        const statusReason = (status: number) =>
+          status === 429
+            ? ("rate-limit" as const)
+            : [401, 402, 403].includes(status)
+              ? ("rejected-key" as const)
+              : status === 404 && provider === "openrouter"
+                ? ("model-unavailable" as const)
+                : ("unavailable" as const);
+        const startedAt = yield* Clock.currentTimeMillis;
+        const canRetryAfter = (delayMs: number) =>
+          Effect.map(
+            Clock.currentTimeMillis,
+            (now) => TRANSCRIBE_TIMEOUT_MS - (now - startedAt) >= delayMs + MIN_RETRY_HEADROOM_MS,
+          );
+        let response: HttpClientResponse.HttpClientResponse | undefined;
+        for (let attempt = 1; attempt <= MAX_TRANSIENT_ATTEMPTS; attempt++) {
+          // A catalog fetch, vault lookup, or retry backoff may have outlived the credential it started with.
+          const current = (yield* credentials)[provider];
+          if (!source || !current || !sameCredential(source, current))
+            return yield* new CloudSpeechError({
+              provider,
+              reason: current ? "key-changed" : "missing-key",
+            });
+          const result = yield* Effect.result(execute(buildRequest()));
+          if (result._tag === "Failure") {
+            const delayMs = retryDelayMs(attempt, undefined);
+            const willRetry = attempt < MAX_TRANSIENT_ATTEMPTS && (yield* canRetryAfter(delayMs));
+            yield* Effect.logWarning("cloud speech request failed", {
+              provider,
+              attempt,
+              willRetry,
+            });
+            if (!willRetry) return yield* unavailable(result.failure);
+            yield* Effect.sleep(delayMs);
+            continue;
+          }
+          const candidate = result.success;
+          if (candidate.status >= 200 && candidate.status < 300) {
+            response = candidate;
+            break;
+          }
+          const reason = statusReason(candidate.status);
+          const delayMs = retryDelayMs(attempt, candidate.headers["retry-after"]);
+          const willRetry =
+            RETRYABLE_HTTP_STATUSES.has(candidate.status) &&
+            attempt < MAX_TRANSIENT_ATTEMPTS &&
+            (yield* canRetryAfter(delayMs));
+          yield* Effect.logWarning("cloud speech upstream error", {
             provider,
-            reason: current ? "key-changed" : "missing-key",
+            status: candidate.status,
+            reason,
+            attempt,
+            willRetry,
           });
-        const response = yield* execute(request).pipe(Effect.mapError(unavailable));
-        // The error body is read after the deadline below, so it cannot cost the reason.
-        if (response.status < 200 || response.status >= 300)
-          return {
-            rejected: response,
-            reason:
-              response.status === 429
-                ? "rate-limit"
-                : [401, 402, 403].includes(response.status)
-                  ? "rejected-key"
-                  : response.status === 404 && provider === "openrouter"
-                    ? "model-unavailable"
-                    : "unavailable",
-          } as const;
+          // The error body is read after the deadline below, so it cannot cost the reason.
+          if (!willRetry) return { rejected: candidate, reason } as const;
+          yield* Effect.sleep(delayMs);
+        }
+        if (!response) return yield* unavailable();
         const { text } = yield* HttpClientResponse.schemaBodyJson(
           EnvironmentSpeechTranscriptionResult,
-        )(response).pipe(Effect.mapError(unavailable));
+        )(response).pipe(
+          Effect.tapError(() =>
+            Effect.logWarning("cloud speech response decode failed", { provider }),
+          ),
+          Effect.mapError(unavailable),
+        );
         const corrected = applySpeechAliases(text, options.speechCustomWords);
         return (
           options.speechRemoveFillerWords

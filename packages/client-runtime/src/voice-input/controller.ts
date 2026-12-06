@@ -706,7 +706,7 @@ export class VoiceInputController {
       try {
         const live = this.liveTranscription ? await this.liveTranscription : null;
         if (live && "error" in live) throw live.error;
-        fromFile = live?.text == null && !transcription.streaming;
+        fromFile = live?.text == null;
         transcript =
           live?.text ??
           (await runTranscriptionOperation(() =>
@@ -725,7 +725,9 @@ export class VoiceInputController {
             this.retryRecording = {
               uri: recordingUri,
               ownerKey: capturedDraft.ownerKey,
-              transcription,
+              transcription: transcription.streaming
+                ? { locale: transcription.locale, transcribe: transcription.transcribe }
+                : transcription,
             };
           }
           this.setFailure(transcriptionFailure(error), "retry");

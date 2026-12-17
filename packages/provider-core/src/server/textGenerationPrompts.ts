@@ -556,6 +556,16 @@ export function buildThreadTitlePrompt(input: ThreadTitlePromptInput) {
 export interface PromptSuggestionPromptInput {
   conversation: string;
   instructions?: string | undefined;
+  /** Name of the thread's project when the developer wants its work taken to production quickly. */
+  shipProject?: string | undefined;
+}
+
+function irreversibleActionsRule(shipProject: string | undefined): string {
+  const project = shipProject?.trim();
+  if (!project) {
+    return "- Do not propose other irreversible actions (deleting data, force pushes, deploys, merges) unless the developer has already asked for that kind of action in this thread.";
+  }
+  return `- Do not propose deleting data or force pushes unless the developer has already asked for that in this thread. Merges and deploys are different in this project (${project}): when the work in the thread is heading to production (the developer asked to deliver, ship, or take it to production, or the agent offers to merge or deploy, or is waiting for the developer to do it), suggest moving it forward, such as letting the agent merge and follow through to production. Otherwise do not propose merges or deploys the developer has not asked for.`;
 }
 
 export function buildPromptSuggestionPrompt(input: PromptSuggestionPromptInput) {
@@ -573,7 +583,7 @@ export function buildPromptSuggestionPrompt(input: PromptSuggestionPromptInput) 
     "- State nothing about the developer's situation that the thread does not show, such as what they did, logged into, or saw.",
     "- Be specific. Name the file, command, branch, option, or decision instead of a bare 'continue' or 'go ahead' when a concrete instruction fits. Write a fuller instruction, at most three sentences, only when the next step needs detail the agent would otherwise lack.",
     "- Never write as the agent ('I'll', 'Let me', 'Here is'), never only thank or praise, and never bring in goals the developer has not raised.",
-    "- Do not propose other irreversible actions (deleting data, force pushes, deploys, merges) unless the developer has already asked for that kind of action in this thread.",
+    irreversibleActionsRule(input.shipProject),
     "- Return an empty string only when the thread gives no basis for any next message.",
     "- The suggestion holds only the message itself: no quotes, labels, or explanation.",
     ...policyInstruction(input.instructions),

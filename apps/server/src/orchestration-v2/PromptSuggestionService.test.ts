@@ -132,7 +132,8 @@ const withService = <A, E>(
           } as never),
       }),
       Layer.mock(ProjectStore.ProjectStoreV2)({
-        get: () => Effect.succeedSome({ workspaceRoot: "/workspace/project" } as never),
+        get: () =>
+          Effect.succeedSome({ title: "Project", workspaceRoot: "/workspace/project" } as never),
       }),
       Layer.mock(ServerSettings.ServerSettingsService)({
         getSettings: Effect.succeed({
@@ -186,6 +187,7 @@ it.effect("suggests the next message from the thread when a run completes", () =
       assert.include(request?.conversation, "Want me to run the whole suite?");
       assert.strictEqual(request?.cwd, "/workspace/project");
       assert.strictEqual(request?.projectId, PROJECT_ID);
+      assert.isUndefined(request?.shipProject);
       // The thread's model, without the effort picked for the work itself.
       assert.deepStrictEqual(request?.modelSelection, {
         instanceId: THREAD_MODEL.instanceId,
@@ -214,6 +216,32 @@ it.effect("uses the dedicated prompt suggestion model and its options when confi
       }),
     { promptSuggestionModelSelection: dedicatedModel },
   );
+});
+
+it.effect("passes the project name when the project is in a folder set to ship quickly", () =>
+  withService(
+    ({ events, requests, suggestions }) =>
+      Effect.gen(function* () {
+        yield* Queue.offer(events, runUpdated(FIRST_RUN));
+
+        const published = yield* nextSuggestion(suggestions, (text) => text !== null);
+        assert.isTrue(Option.isSome(published));
+        assert.strictEqual(requests[0]?.shipProject, "Project");
+      }),
+    { promptSuggestionShipProjectRoots: ["/workspace"] },
+  ),
+);
+
+it("matches ship folders by path, not by name prefix", () => {
+  const project = { title: "Project", workspaceRoot: "/work/forte/app" };
+  assert.strictEqual(PromptSuggestionService.shipProjectName(project, ["/work/forte"]), "Project");
+  assert.strictEqual(
+    PromptSuggestionService.shipProjectName(project, ["/work/forte/app/"]),
+    "Project",
+  );
+  assert.isUndefined(PromptSuggestionService.shipProjectName(project, ["/work/fort"]));
+  assert.isUndefined(PromptSuggestionService.shipProjectName(project, ["/work/forte/app/web"]));
+  assert.isUndefined(PromptSuggestionService.shipProjectName(project, []));
 });
 
 it.effect("suggests after a background notice that the projection lists last", () =>

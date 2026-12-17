@@ -256,6 +256,7 @@ export function fromRunner(
       ...buildPromptSuggestionPrompt({
         conversation: input.conversation,
         instructions: input.instructions,
+        shipProject: input.shipProject,
       }),
     });
     return { suggestion: sanitizePromptSuggestion(generated.suggestion) };

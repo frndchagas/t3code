@@ -1723,6 +1723,10 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   promptSuggestionInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** Projects under these folders get suggestions that move merges and deploys toward production. */
+  promptSuggestionShipProjectRoots: Schema.Array(TrimmedNonEmptyString).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
 
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -2449,6 +2453,7 @@ export const ServerSettingsPatch = Schema.Struct({
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
   promptSuggestionModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   promptSuggestionInstructions: Schema.optionalKey(TrimmedString),
+  promptSuggestionShipProjectRoots: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
   pullRequestMergeMethod: Schema.optionalKey(Schema.NullOr(PullRequestMergeMethod)),
   observability: Schema.optionalKey(
     Schema.Struct({

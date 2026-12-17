@@ -15,6 +15,25 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
+const withoutTrailingSeparators = (folder: string) => folder.replace(/(?<=.)[\\/]+$/, "");
+
+/** The project's name when it lives in one of the folders whose work should ship quickly. */
+export function shipProjectName(
+  project: { readonly title: string; readonly workspaceRoot: string },
+  roots: ReadonlyArray<string>,
+): string | undefined {
+  const workspace = withoutTrailingSeparators(project.workspaceRoot);
+  const inRoot = roots.some((root) => {
+    const folder = withoutTrailingSeparators(root);
+    return (
+      workspace === folder ||
+      workspace.startsWith(`${folder}/`) ||
+      workspace.startsWith(`${folder}\\`)
+    );
+  });
+  return inRoot ? project.title : undefined;
+}
+
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
   "queued",
@@ -83,6 +102,7 @@ export const make = Effect.gen(function* () {
           })),
         ),
         instructions: current.promptSuggestionInstructions,
+        shipProject: shipProjectName(project.value, current.promptSuggestionShipProjectRoots),
         // The thread's own model at its default options: an effort picked for
         // the work itself would only make the suggestion slow to arrive.
         modelSelection:

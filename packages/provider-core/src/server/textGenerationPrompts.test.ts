@@ -58,5 +58,18 @@ describe("buildPromptSuggestionPrompt", () => {
     expect(prompt).toContain("keep something reserved or unsent");
     // Other irreversible actions still follow what the developer already asked for.
     expect(prompt).toContain("Do not propose other irreversible actions");
+    expect(prompt).not.toContain("Merges and deploys are different");
+  });
+
+  it("moves merges and deploys forward only in a project set to ship quickly", () => {
+    const { prompt } = buildPromptSuggestionPrompt({
+      conversation: "USER: Fix the login.\n\nAGENT: Fixed. Merge the PR?",
+      shipProject: "Forte Core",
+    });
+
+    expect(prompt).toContain("in this project (Forte Core)");
+    expect(prompt).toContain("letting the agent merge and follow through to production");
+    expect(prompt).toContain("Do not propose deleting data or force pushes");
+    expect(prompt).not.toContain("Do not propose other irreversible actions");
   });
 });

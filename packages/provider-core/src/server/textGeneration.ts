@@ -126,6 +126,8 @@ export interface PromptSuggestionGenerationInput {
   /** The thread so far, oldest first, from `formatPromptSuggestionContext`. */
   conversation: string;
   instructions?: string | undefined;
+  /** Project name to pass to the prompt when the developer wants its work shipped quickly. */
+  shipProject?: string | undefined;
   modelSelection: ModelSelection;
   projectId?: ProjectId | null | undefined;
 }

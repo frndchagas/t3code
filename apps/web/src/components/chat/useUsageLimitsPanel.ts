@@ -8,6 +8,7 @@ import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsage
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import { useState } from "react";
+import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
@@ -40,6 +41,7 @@ export function useUsageLimitsPanel(input: {
     sources,
   } = input;
   const messages = useMessages();
+  const compactWeekly = useClientSettings((settings) => settings.usageLimitsCompactWeekly);
   const [panel, setPanel] = useState<{
     readonly key: string;
     readonly threadKey: string;
@@ -80,6 +82,11 @@ export function useUsageLimitsPanel(input: {
           environmentId,
           () => setPanel(null),
           messages,
+          {
+            compactWeekly,
+            onToggleCompactWeekly: () =>
+              void updateClientSettings({ usageLimitsCompactWeekly: !compactWeekly }),
+          },
         )
       : null;
   // Intercept /usage-limits only when Limits has selected-provider data.

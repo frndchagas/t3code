@@ -8,8 +8,11 @@ import {
   type LimitPool,
   type LimitPoolMember,
   type LimitPoolWindow,
+  paceOf,
   paceRemainingPercent,
   remainingPercent,
+  selectPrimaryWeeklyPoolWindow,
+  selectPrimaryWeeklyWindow,
   usageLimitDisplayPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
@@ -29,7 +32,11 @@ import {
 } from "react";
 
 import { ensureLocalApi } from "../../localApi";
-import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+import {
+  updateClientSettings,
+  useClientSettings,
+  usePrimarySettings,
+} from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
@@ -800,6 +807,294 @@ function PoolSection({
   );
 }
 
+function CompactWeeklyAccountRow({
+  account,
+  ...props
+}: {
+  readonly account: LimitAccount;
+  readonly window: LimitPoolMember["window"];
+  readonly reset: LimitPoolWindow["resets"][number] | undefined;
+  readonly color: string;
+  readonly now: number;
+}) {
+  return account.redeem ? (
+    <RedeemableCompactWeeklyAccountRow account={account} redeemAt={account.redeem} {...props} />
+  ) : (
+    <CompactWeeklyAccountRowTrigger account={account} redeem={null} {...props} />
+  );
+}
+
+function RedeemableCompactWeeklyAccountRow({
+  redeemAt,
+  ...props
+}: Omit<Parameters<typeof CompactWeeklyAccountRowTrigger>[0], "redeem"> & {
+  readonly redeemAt: NonNullable<LimitAccount["redeem"]>;
+}) {
+  const redeem = useResetCredit(redeemAt.environmentId);
+  const gt = useGT();
+  return (
+    <>
+      <CompactWeeklyAccountRowTrigger redeem={redeem} {...props} />
+      <ResetCreditDialog
+        open={redeem.confirming}
+        onOpenChange={redeem.setConfirming}
+        choice={redeem.choice}
+        onConfirm={() => void redeem.redeem()}
+        disabled={!redeem.canManageProviders}
+      />
+      {redeem.busy || redeem.status ? (
+        <span
+          role="status"
+          className="block border-t border-border/40 px-3 py-1.5 text-xs text-muted-foreground"
+        >
+          <AccountName account={props.account} className="font-medium text-foreground" />{" "}
+          {redeem.busy ? gt`Using reset credit…` : redeem.status}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function CompactWeeklyAccountRowTrigger({
+  account,
+  window,
+  reset,
+  redeem,
+  color,
+  now,
+}: SegmentPayload & {
+  readonly color: string;
+  readonly now: number;
+}) {
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const popover = use(SegmentPopoverContext) ?? undefined;
+  const payload: SegmentPayload = { account, window, reset, redeem };
+  const remaining = remainingPercent(window);
+  const displayed = usageLimitDisplayPercent(remaining, showUsed);
+  const pace = paceOf(window, now);
+  const timeLeft = paceRemainingPercent(window, now);
+  const [barRef, paceMark] = usePaceMark(
+    timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
+  );
+  const m = useMessages();
+  const gt = useGT();
+  const resetsIn = formatResetsIn(window, now, m);
+  const refillIn = formatResetsIn(window, now, m, "refill");
+  const resetsAt = window.resetsAt
+    ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
+    : null;
+  const credits = account.limits.resetCredits?.availableCount ?? 0;
+  const isError = remaining <= 10;
+  const isWarning = !isError && (remaining <= 20 || pace === "ahead");
+  const valueToneClass = isError
+    ? "text-error-foreground"
+    : isWarning
+      ? "text-warning-foreground"
+      : "text-foreground";
+  const resetBadgeClass = isError
+    ? "bg-error/15 text-error-foreground"
+    : isWarning
+      ? "bg-warning/15 text-warning-foreground"
+      : "bg-muted text-muted-foreground";
+  const name =
+    account.displayName ?? (account.email ? accountInitials(account.email) : account.driver);
+  const ariaLabel = [
+    showUsed
+      ? gt`${{ name }}: ${{ used: displayed }}% used`
+      : gt`${{ name }}: ${{ remaining }}% left`,
+    resetsIn,
+    resetsAt ? gt`Resets ${{ resetsAt }}` : null,
+    credits
+      ? gt`${plural(
+          { count: credits },
+          {
+            one: part`${{ count: credits }} reset credit banked`,
+            other: part`${{ count: credits }} reset credits banked`,
+          },
+        )}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  return (
+    <PopoverTrigger
+      handle={popover}
+      payload={payload}
+      openOnHover
+      render={
+        <button
+          type="button"
+          aria-label={ariaLabel}
+          className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 border-t border-border/40 px-2.5 py-2 text-start text-xs outline-none transition-colors first:border-t-0 hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[popup-open]:bg-accent/60 sm:grid-cols-[minmax(8.5rem,12rem)_minmax(5rem,1fr)_4.75rem_minmax(10rem,15rem)] sm:gap-x-3 sm:px-3"
+        />
+      }
+    >
+      <span className="flex min-w-0 items-baseline gap-1.5">
+        <AccountName account={account} className="min-w-0 truncate font-medium text-foreground" />
+        {account.plan ? (
+          <span className="hidden min-w-0 truncate text-2xs text-muted-foreground sm:inline">
+            {account.plan}
+          </span>
+        ) : null}
+      </span>
+      <span
+        ref={barRef}
+        aria-hidden
+        className="relative col-span-2 order-3 h-4 min-w-0 sm:col-span-1 sm:order-none"
+      >
+        <span className="absolute inset-0" style={paceMark?.gap}>
+          <span className="absolute inset-x-0 inset-y-[5px] rounded-full bg-muted" />
+          {displayed > 0 ? (
+            <span
+              className="absolute inset-y-[5px] left-0 rounded-full"
+              style={{ width: `${displayed}%`, backgroundColor: color }}
+            />
+          ) : null}
+        </span>
+        {paceMark ? (
+          <span
+            className="absolute inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
+            style={paceMark.tick}
+          />
+        ) : null}
+      </span>
+      <span
+        className={cn(
+          "flex items-center justify-end gap-1.5 font-semibold tabular-nums",
+          valueToneClass,
+        )}
+      >
+        <span>{displayed}%</span>
+        {pace ? <PaceIcon pace={pace} /> : null}
+      </span>
+      <span className="col-span-2 order-4 flex items-center justify-between gap-1.5 tabular-nums sm:col-span-1 sm:order-none sm:justify-end">
+        <span className="flex min-w-0 items-center gap-1.5">
+          {refillIn ? (
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-2xs leading-4 whitespace-nowrap",
+                resetBadgeClass,
+              )}
+            >
+              {refillIn}
+            </span>
+          ) : null}
+          {resetsAt ? (
+            <span className="hidden truncate text-2xs text-muted-foreground sm:inline">
+              {resetsAt}
+            </span>
+          ) : null}
+        </span>
+        {credits > 0 ? (
+          <span
+            aria-hidden
+            className="inline-flex shrink-0 items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-2xs leading-4 font-semibold text-foreground"
+          >
+            <TicketIcon className="size-3" aria-hidden />
+            {credits}
+          </span>
+        ) : null}
+      </span>
+    </PopoverTrigger>
+  );
+}
+
+function CompactWeeklyProviderCard({
+  pool,
+  weekly,
+  now,
+  links,
+}: {
+  readonly pool: LimitPool;
+  readonly weekly: LimitPoolWindow;
+  readonly now: number;
+  readonly links: readonly ExternalUsageLink[];
+}) {
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const gt = useGT();
+  const m = useMessages();
+  const color = barColor(pool.driver);
+  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+  const restores = new Map(weekly.resets.map((reset) => [reset.member.account.key, reset]));
+  const rows = weekly.columns.flatMap((member) =>
+    member.window ? [{ account: member.account, window: member.window }] : [],
+  );
+  const nextRefill = weekly.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
+  if (rows.length === 0) return null;
+  return (
+    <section className="overflow-hidden rounded-lg border border-border/60 bg-card/30">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border/50 px-3 py-2 text-xs">
+        <h2 className="flex items-center gap-2 font-medium text-foreground">
+          <ProviderInstanceIcon
+            driverKind={pool.driver}
+            displayName={label}
+            indicatorBackground="var(--background)"
+            className="size-5"
+            iconClassName="size-4 text-foreground/80"
+          />
+          {label}
+        </h2>
+        {rows.length > 1 ? (
+          <span className="text-muted-foreground">
+            ·{" "}
+            {gt`${plural(
+              { count: rows.length },
+              {
+                one: part`${{ count: rows.length }} account`,
+                other: part`${{ count: rows.length }} accounts`,
+              },
+            )}`}
+          </span>
+        ) : null}
+        {links.map((link) => (
+          <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
+        ))}
+        <span className="ms-auto flex items-center gap-2 tabular-nums">
+          <span className="font-semibold text-foreground">
+            {usageLimitDisplayPercent(weekly.remainingPercent, showUsed)}%
+          </span>
+          <span className="hidden text-muted-foreground sm:inline">
+            {showUsed ? (
+              <T context="consumed usage percentage">used</T>
+            ) : (
+              <T context="remaining usage percentage">left</T>
+            )}
+          </span>
+          {nextRefill && rows.length > 1 ? (
+            <>
+              <span aria-hidden className="text-muted-foreground">
+                ·
+              </span>
+              <span className="text-muted-foreground">
+                <T context="usage limit refill">
+                  <span className="font-medium text-foreground">
+                    ↻ +<Var>{nextRefill.restoresPercent}</Var>%
+                  </span>{" "}
+                  in <Var>{formatDuration(nextRefill.at - now, m)}</Var>
+                </T>
+              </span>
+            </>
+          ) : null}
+        </span>
+      </div>
+      <div>
+        {rows.map(({ account, window }) => (
+          <CompactWeeklyAccountRow
+            key={account.key}
+            account={account}
+            window={window}
+            reset={restores.get(account.key)}
+            color={normalizeProviderAccentColor(account.accentColor) ?? color}
+            now={now}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function UsageLimitsPooled({
   presentations,
   now,
@@ -808,6 +1103,7 @@ export function UsageLimitsPooled({
   readonly now: number;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const compactWeekly = useClientSettings((settings) => settings.usageLimitsCompactWeekly);
   const gt = useGT();
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
@@ -819,26 +1115,80 @@ export function UsageLimitsPooled({
   const unplacedLinks = externalLinks.filter(
     (link) => !pools.some((pool) => pool.driver === link.driver),
   );
+
+  const compactPools = compactWeekly
+    ? pools.flatMap((pool) => {
+        const weekly = selectPrimaryWeeklyPoolWindow(pool);
+        return weekly ? [{ pool, weekly }] : [];
+      })
+    : [];
+  const compactQuotaSources = compactWeekly
+    ? quotaSources.flatMap((source) => {
+        const quotaAccounts = (source.quotaAccounts ?? []).flatMap((account) => {
+          const weekly = selectPrimaryWeeklyWindow(undefined, account.windows);
+          return weekly ? [{ ...account, windows: [weekly] }] : [];
+        });
+        return quotaAccounts.length > 0 ? [{ ...source, quotaAccounts }] : [];
+      })
+    : quotaSources;
+  const hiddenExtraContent =
+    compactWeekly &&
+    (compactPools.length < pools.length ||
+      pools.some((pool) => displayLimitWindows(pool).length > 1) ||
+      unplacedLinks.length > 0 ||
+      compactQuotaSources.length < quotaSources.length ||
+      quotaSources.some((source) =>
+        (source.quotaAccounts ?? []).some((account) => account.windows.length > 1),
+      ));
+  const hasAnyLimitData =
+    pools.length > 0 || notices.length > 0 || externalLinks.length > 0 || quotaSources.length > 0;
+  const visibleQuotaSources = compactWeekly ? compactQuotaSources : quotaSources;
+  const visibleUnplacedLinks = compactWeekly ? [] : unplacedLinks;
+
   return (
-    <div className="flex flex-col gap-8">
-      {pools.length === 0 &&
-      notices.length === 0 &&
-      externalLinks.length === 0 &&
-      quotaSources.length === 0 ? (
+    <div className={cn("flex flex-col", compactWeekly ? "gap-3" : "gap-8")}>
+      {!hasAnyLimitData ? (
         <p className="text-sm text-muted-foreground">
           <T>No provider on the selected environments reports subscription limits.</T>
         </p>
+      ) : compactWeekly &&
+        compactPools.length === 0 &&
+        visibleQuotaSources.length === 0 &&
+        notices.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border/70 px-3 py-2.5 text-xs text-muted-foreground">
+          <span>
+            <T>No accounts report a weekly limit.</T>
+          </span>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => void updateClientSettings({ usageLimitsCompactWeekly: false })}
+          >
+            <T>Show all windows</T>
+          </Button>
+        </div>
       ) : null}
       <SegmentPopoverContext value={segmentPopover}>
-        {pools.map((pool) => (
-          <Fragment key={pool.driver}>
-            <PoolSection
-              pool={pool}
-              now={now}
-              links={externalLinks.filter((link) => link.driver === pool.driver)}
-            />
-          </Fragment>
-        ))}
+        {compactWeekly
+          ? compactPools.map(({ pool, weekly }) => (
+              <Fragment key={pool.driver}>
+                <CompactWeeklyProviderCard
+                  pool={pool}
+                  weekly={weekly}
+                  now={now}
+                  links={externalLinks.filter((link) => link.driver === pool.driver)}
+                />
+              </Fragment>
+            ))
+          : pools.map((pool) => (
+              <Fragment key={pool.driver}>
+                <PoolSection
+                  pool={pool}
+                  now={now}
+                  links={externalLinks.filter((link) => link.driver === pool.driver)}
+                />
+              </Fragment>
+            ))}
       </SegmentPopoverContext>
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>
@@ -853,19 +1203,25 @@ export function UsageLimitsPooled({
           ) : null
         }
       </Popover>
-      {quotaSources.map((source) => (
-        <section key={source.key} className="space-y-3 rounded-xl border p-4">
+      {visibleQuotaSources.map((source) => (
+        <section
+          key={source.key}
+          className={cn(
+            "rounded-lg border border-border/60",
+            compactWeekly ? "p-3" : "space-y-3 rounded-xl p-4",
+          )}
+        >
           <h2 className="text-sm font-medium">{source.label}</h2>
           {source.quotaAccounts?.map((account) => (
-            <div key={account.id} className="space-y-1">
-              <h3 className="text-sm font-medium">{account.label}</h3>
+            <div key={account.id} className={compactWeekly ? "mt-1.5 space-y-0.5" : "space-y-1"}>
+              <h3 className="text-xs font-medium">{account.label}</h3>
               {account.windows.map((window) => {
                 const remaining = remainingPercent(window);
                 const reset = formatResetsIn(window, now, m);
                 return (
                   <div
                     key={window.id}
-                    className="flex justify-between gap-3 text-sm text-muted-foreground"
+                    className="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums"
                   >
                     <span>{window.label}</span>
                     <span>
@@ -881,7 +1237,7 @@ export function UsageLimitsPooled({
           ))}
         </section>
       ))}
-      {unplacedLinks.map((link) => (
+      {visibleUnplacedLinks.map((link) => (
         <section
           key={`${link.driver}:${link.url}`}
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
@@ -903,6 +1259,20 @@ export function UsageLimitsPooled({
           <ManageUsageButton link={link} />
         </section>
       ))}
+      {hiddenExtraContent && (compactPools.length > 0 || visibleQuotaSources.length > 0) ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
+          <span>
+            <T>Showing primary weekly limits only (hiding 5h, monthly, and secondary windows).</T>
+          </span>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => void updateClientSettings({ usageLimitsCompactWeekly: false })}
+          >
+            <T>Show all</T>
+          </Button>
+        </div>
+      ) : null}
       <LimitNotices notices={notices} />
     </div>
   );

@@ -20,6 +20,8 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  selectPrimaryWeeklyPoolWindow,
+  selectPrimaryWeeklyWindow,
   usageLimitDisplayPercent,
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
@@ -1316,5 +1318,70 @@ describe("sameUsageLimitCommandCoverage", () => {
     ];
     expect(sameUsageLimitCommandCoverage(withCodex, withCodexLater)).toBe(true);
     expect(sameUsageLimitCommandCoverage(withCodex, [{ ...base, accounts: [] }])).toBe(false);
+  });
+});
+
+describe("selectPrimaryWeeklyWindow", () => {
+  it("picks the primary weekly window per provider and skips session, monthly, and model-scoped weekly windows", () => {
+    const claude = ProviderDriverKind.make("claudeAgent");
+    expect(
+      selectPrimaryWeeklyWindow(claude, [
+        { id: "five_hour", kind: "session", label: "Session" },
+        { id: "seven_day_sonnet", kind: "weekly", label: "Sonnet weekly" },
+        { id: "seven_day", kind: "weekly", label: "Weekly" },
+        { id: "monthly_spend", kind: "monthly", label: "Monthly" },
+      ])?.id,
+    ).toBe("seven_day");
+
+    const antigravity = ProviderDriverKind.make("antigravity");
+    expect(
+      selectPrimaryWeeklyWindow(antigravity, [
+        { id: "3p-weekly", kind: "weekly", label: "Claude and GPT weekly" },
+        { id: "gemini-5h", kind: "session", label: "Session" },
+        { id: "gemini-weekly", kind: "weekly", label: "Weekly" },
+      ])?.id,
+    ).toBe("gemini-weekly");
+
+    const cursor = ProviderDriverKind.make("cursor");
+    expect(
+      selectPrimaryWeeklyWindow(cursor, [
+        { id: "autoPercentUsed", kind: "monthly", label: "Auto" },
+        { id: "apiPercentUsed", kind: "monthly", label: "API" },
+      ]),
+    ).toBeUndefined();
+  });
+
+  it("picks the primary weekly pool window for a multi-account pool", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const [pool] = collectLimitPools(
+      [
+        {
+          key: "antigravity:a@example.com",
+          driver: antigravity,
+          displayName: "Gemini 1",
+          email: "a@example.com",
+          plan: "AI Ultra",
+          accentColor: undefined,
+          environments: [{ environmentId: EnvironmentId.make("env-a"), label: "Mac" }],
+          sourceLabel: null,
+          redeem: null,
+          limits: {
+            checkedAt: "2026-09-03T11:00:00.000Z",
+            windows: [
+              { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 10 },
+              { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 22 },
+              {
+                id: "3p-weekly",
+                kind: "weekly",
+                label: "Claude and GPT weekly",
+                usedPercent: 12,
+              },
+            ],
+          },
+        },
+      ],
+      now,
+    );
+    expect(pool && selectPrimaryWeeklyPoolWindow(pool)?.id).toBe("gemini-weekly");
   });
 });

@@ -38,7 +38,11 @@ import {
   useSetEnvironmentPinned,
 } from "../../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
-import { usePrimarySettings } from "../../hooks/useSettings";
+import {
+  updateClientSettings,
+  useClientSettings,
+  usePrimarySettings,
+} from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations } from "../../state/presentation";
@@ -209,6 +213,7 @@ export function UsagePage() {
   }));
   const metric = preferences.metric;
   const showingLimits = metric === "limits";
+  const compactWeeklyLimits = useClientSettings((settings) => settings.usageLimitsCompactWeekly);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
@@ -430,7 +435,22 @@ export function UsagePage() {
       <div className="ms-auto hidden shrink-0 items-center justify-end gap-2 @4xl/usage-header:flex">
         {/* Limits are always current, so they have no period. The period sits before the metric
             tabs so dropping it never moves them. */}
-        {showingLimits ? null : (
+        {showingLimits ? (
+          <ToggleGroup
+            aria-label={gt`Usage limits view`}
+            variant="segmented"
+            value={[compactWeeklyLimits ? "weekly" : "all"]}
+            onValueChange={(next) => {
+              const value = next[0];
+              if (value === "weekly" || value === "all") {
+                void updateClientSettings({ usageLimitsCompactWeekly: value === "weekly" });
+              }
+            }}
+          >
+            <Toggle value="weekly">{gt`Weekly`}</Toggle>
+            <Toggle value="all">{gt`All`}</Toggle>
+          </ToggleGroup>
+        ) : (
           <ToggleGroup
             aria-label={gt`Usage period`}
             variant="segmented"
@@ -474,7 +494,29 @@ export function UsagePage() {
         </Button>
       </div>
       <div className="ms-auto flex shrink-0 items-center justify-end gap-1 @4xl/usage-header:hidden">
-        {showingLimits ? null : (
+        {showingLimits ? (
+          <Select
+            value={compactWeeklyLimits ? "weekly" : "all"}
+            onValueChange={(value) => {
+              if (value === "weekly" || value === "all") {
+                void updateClientSettings({ usageLimitsCompactWeekly: value === "weekly" });
+              }
+            }}
+          >
+            <SelectTrigger
+              aria-label={gt`Usage limits view`}
+              size="compact"
+              variant="ghost"
+              className="w-auto min-w-0"
+            >
+              <SelectValue>{compactWeeklyLimits ? gt`Weekly` : gt`All`}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              <SelectItem value="weekly">{gt`Weekly`}</SelectItem>
+              <SelectItem value="all">{gt`All`}</SelectItem>
+            </SelectPopup>
+          </Select>
+        ) : (
           <Select value={String(windowDays)} onValueChange={(value) => selectWindow(Number(value))}>
             <SelectTrigger
               aria-label={gt`Usage period`}

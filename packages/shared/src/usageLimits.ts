@@ -643,6 +643,36 @@ export function displayLimitWindows(pool: LimitPool) {
     .sort((left, right) => cursorUsageWindowRank(left.id) - cursorUsageWindowRank(right.id));
 }
 
+/**
+ * Picks the single primary weekly window for a provider, excluding session, monthly,
+ * and model-scoped secondary weekly allowances (such as Claude per-model weekly windows
+ * or Antigravity's secondary Claude/GPT family).
+ */
+export function selectPrimaryWeeklyWindow<
+  T extends Pick<ServerProviderUsageWindow, "id" | "kind" | "label"> & {
+    readonly modelIds?: ReadonlyArray<string> | undefined;
+    readonly providerIds?: ReadonlyArray<string> | undefined;
+  },
+>(driver: ServerProvider["driver"] | undefined, windows: readonly T[]): T | undefined {
+  const weekly = windows.filter((window) => window.kind === "weekly");
+  if (weekly.length === 0) return undefined;
+  if (driver === "claudeAgent") {
+    return (
+      weekly.find((window) => window.id === "seven_day") ??
+      weekly.find((window) => !window.id.startsWith(SCOPED_WINDOW_PREFIX)) ??
+      weekly[0]
+    );
+  }
+  if (driver === "antigravity") {
+    return weekly.find((window) => antigravityWindowGroup(window).rank === 0) ?? weekly[0];
+  }
+  return weekly.find((window) => !window.modelIds && !window.providerIds) ?? weekly[0];
+}
+
+export function selectPrimaryWeeklyPoolWindow(pool: LimitPool): LimitPoolWindow | undefined {
+  return selectPrimaryWeeklyWindow(pool.driver, displayLimitWindows(pool));
+}
+
 const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   session: 0,
   weekly: 1,

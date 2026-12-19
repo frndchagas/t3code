@@ -48,6 +48,10 @@ export function isHostedStaticApp(url?: URL): boolean {
   return hostedOrigin !== null && (url ?? new URL(window.location.href)).origin === hostedOrigin;
 }
 
+export function isServerServedWebApp(url?: URL): boolean {
+  return !import.meta.env.DEV && !configuredBackendUrl() && !isHostedStaticApp(url);
+}
+
 export function readHostedPairingRequest(url: URL = new URL(window.location.href)) {
   const host = url.searchParams.get("host")?.trim() ?? "";
   const token = getPairingTokenFromUrl(url)?.trim() ?? "";

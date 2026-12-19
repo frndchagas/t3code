@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const branding = vi.hoisted(() => ({ APP_VERSION: "0.0.34" }));
 vi.mock("./branding", () => branding);
-import { manualServerUpdateCommand, resolveVersionMismatch } from "./versionSkew";
+import {
+  manualServerUpdateCommand,
+  resolveServerServedWebUpdate,
+  resolveVersionMismatch,
+} from "./versionSkew";
 
 const MISMATCH_HINT =
   "Version mismatch. Try syncing the client and server to the same T3 Code version.";
@@ -59,4 +63,44 @@ describe("versionSkew", () => {
       });
     },
   );
+
+  it("detects a newer or changed server version for server-served web clients", () => {
+    branding.APP_VERSION = "0.1.17-nightly.20261213.6158";
+
+    expect(
+      resolveServerServedWebUpdate({
+        serverVersion: "0.1.18-nightly.20261219.6465",
+        isServerServedWeb: true,
+      }),
+    ).toEqual({
+      clientVersion: "0.1.17-nightly.20261213.6158",
+      serverVersion: "0.1.18-nightly.20261219.6465",
+    });
+  });
+
+  it("suppresses web reload notices when versions match, outside server-served web, or in dev", () => {
+    branding.APP_VERSION = "0.1.18-nightly.20261219.6465";
+
+    expect(
+      resolveServerServedWebUpdate({
+        serverVersion: "0.1.18-nightly.20261219.6465",
+        isServerServedWeb: true,
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveServerServedWebUpdate({
+        serverVersion: "0.1.18-nightly.20261220.6500",
+        isServerServedWeb: false,
+      }),
+    ).toBeNull();
+
+    branding.APP_VERSION = "0.0.0";
+    expect(
+      resolveServerServedWebUpdate({
+        serverVersion: "0.1.18-nightly.20261219.6465",
+        isServerServedWeb: true,
+      }),
+    ).toBeNull();
+  });
 });

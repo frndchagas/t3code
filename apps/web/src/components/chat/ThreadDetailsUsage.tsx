@@ -208,8 +208,18 @@ export function ThreadDetailsUsage({
             (driver ? (providerClients.get(driver)?.label ?? driver) : gt`Usage limits`);
           const count = pool?.columns.length ?? 1;
           const [weekly] = weeklyLimits;
-          const summary = weekly ? [weekly] : limits.length > 3 ? limits.slice(0, 2) : limits;
-          const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
+          const summary = compactWeekly
+            ? primaryWeekly
+              ? [primaryWeekly]
+              : []
+            : weekly
+              ? [weekly]
+              : limits.length > 3
+                ? limits.slice(0, 2)
+                : limits;
+          const overflow = compactWeekly
+            ? 0
+            : (weekly ? weeklyLimits : limits).length - summary.length;
           const hasNonPrimaryWindows =
             limits.length > (primaryWeekly ? 1 : 0) ||
             (primaryWeekly !== undefined && limits.length === 1 && !compactWeekly);
@@ -264,27 +274,33 @@ export function ThreadDetailsUsage({
                     ) : null}
                   </span>
                   <span className="ms-auto flex shrink-0 items-center gap-2">
-                    <span
-                      className={cn(
-                        "flex items-center text-xs tabular-nums group-aria-expanded/limits:hidden",
-                        weekly ? "gap-1.5" : "gap-3",
-                      )}
-                    >
-                      {summary.map(({ key, reading: { window, displayed, tone } }) => (
-                        <span key={key} className={limitValueColor(tone)}>
-                          {!weekly && <span className="sr-only">{window.label} </span>}
-                          {displayed}%
+                    {summary.length > 0 ? (
+                      <>
+                        <span
+                          className={cn(
+                            "flex items-center text-xs tabular-nums group-aria-expanded/limits:hidden",
+                            compactWeekly || weekly ? "gap-1.5" : "gap-3",
+                          )}
+                        >
+                          {summary.map(({ key, reading: { window, displayed, tone } }) => (
+                            <span key={key} className={limitValueColor(tone)}>
+                              {!compactWeekly && !weekly && (
+                                <span className="sr-only">{window.label} </span>
+                              )}
+                              {displayed}%
+                            </span>
+                          ))}
+                          {overflow > 0 ? (
+                            <span className="text-muted-foreground">+{overflow}</span>
+                          ) : null}
                         </span>
-                      ))}
-                      {overflow > 0 ? (
-                        <span className="text-muted-foreground">+{overflow}</span>
-                      ) : null}
-                    </span>
-                    <span className="sr-only group-aria-expanded/limits:hidden">
-                      {showUsed
-                        ? gt({ context: "consumed usage" })`Used`
-                        : gt({ context: "remaining usage" })`Left`}
-                    </span>
+                        <span className="sr-only group-aria-expanded/limits:hidden">
+                          {showUsed
+                            ? gt({ context: "consumed usage" })`Used`
+                            : gt({ context: "remaining usage" })`Left`}
+                        </span>
+                      </>
+                    ) : null}
                     <ChevronDownIcon
                       aria-hidden
                       className={cn(

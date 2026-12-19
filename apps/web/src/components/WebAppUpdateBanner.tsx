@@ -31,7 +31,7 @@ export function WebAppUpdateBannerView({
   return (
     <div
       data-slot="web-app-update-banner"
-      className="pointer-events-none fixed inset-x-0 top-[calc(var(--workspace-controls-top,env(safe-area-inset-top,0px))+var(--workspace-topbar-height,52px)+0.5rem)] z-40 flex justify-center px-3"
+      className="pointer-events-none fixed inset-x-0 top-[calc(max(var(--workspace-controls-top,0px),env(safe-area-inset-top,0px))+var(--workspace-topbar-height,52px)+0.5rem)] z-40 flex justify-center px-3"
     >
       <div className="pointer-events-auto w-fit max-w-[min(32rem,100%)]">
         <Alert variant="info" surface="glass" size="compact">
@@ -52,6 +52,7 @@ export function WebAppUpdateBannerView({
               type="button"
               variant="ghost"
               size="icon-xs"
+              className="relative after:absolute after:-inset-2 after:content-[''] sm:after:inset-0"
               aria-label={gt`Dismiss`}
               onClick={() => setDismissedVersion(update.serverVersion)}
             >

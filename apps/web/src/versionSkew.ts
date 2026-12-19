@@ -19,6 +19,11 @@ export interface VersionMismatch {
   readonly hint: string;
 }
 
+export interface ServerServedWebUpdate {
+  readonly clientVersion: string;
+  readonly serverVersion: string;
+}
+
 const VERSION_MISMATCH_DISMISSALS_STORAGE_KEY = "t3code:version-mismatch-dismissals:v1";
 
 const dismissedServerUpdateFailures = new WeakSet<ServerUpdateState>();
@@ -87,6 +92,33 @@ export function resolveServerConfigVersionMismatch(
   resolve: MessageResolver = mSource,
 ): VersionMismatch | null {
   return resolveVersionMismatch(serverConfig?.environment.serverVersion, APP_VERSION, resolve);
+}
+
+export function resolveServerServedWebUpdate(input: {
+  readonly serverVersion: string | null | undefined;
+  readonly clientVersion?: string | null | undefined;
+  readonly isServerServedWeb: boolean;
+}): ServerServedWebUpdate | null {
+  if (!input.isServerServedWeb) {
+    return null;
+  }
+
+  const clientVersion = normalizeVersion(input.clientVersion ?? APP_VERSION);
+  const serverVersion = normalizeVersion(input.serverVersion);
+  if (
+    !clientVersion ||
+    !serverVersion ||
+    clientVersion === "0.0.0" ||
+    serverVersion === "0.0.0" ||
+    clientVersion === serverVersion
+  ) {
+    return null;
+  }
+
+  return {
+    clientVersion,
+    serverVersion,
+  };
 }
 
 export function resolveServerSelfUpdateCapability(

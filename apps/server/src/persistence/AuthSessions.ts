@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -297,6 +298,26 @@ export const make = Effect.gen(function* () {
       `,
   });
 
+  const REVOKED_SESSION_RETENTION_HOURS = 24;
+  const MAX_PRUNED_REVOKED_SESSIONS_PER_WRITE = 200;
+
+  const pruneStaleRevokedSessionRows = SqlSchema.void({
+    Request: Schema.Struct({
+      revokedBefore: Schema.DateTimeUtcFromString,
+    }),
+    execute: ({ revokedBefore }) =>
+      sql`
+        DELETE FROM auth_sessions
+        WHERE rowid IN (
+          SELECT rowid
+          FROM auth_sessions
+          WHERE revoked_at IS NOT NULL
+            AND revoked_at < ${revokedBefore}
+          LIMIT ${MAX_PRUNED_REVOKED_SESSIONS_PER_WRITE}
+        )
+      `,
+  });
+
   const revokeActiveSessionsForReplacement = SqlSchema.findAll({
     Request: CreateReplacingActiveAuthSessionInput,
     Result: Schema.Struct({ sessionId: AuthSessionId }),
@@ -440,6 +461,13 @@ export const make = Effect.gen(function* () {
         revokeActiveSessionsForReplacement(input).pipe(
           Effect.flatMap((revokedRows) =>
             createSessionRow(input.session).pipe(
+              Effect.andThen(
+                pruneStaleRevokedSessionRows({
+                  revokedBefore: DateTime.subtract(input.revokedAt, {
+                    hours: REVOKED_SESSION_RETENTION_HOURS,
+                  }),
+                }),
+              ),
               Effect.as(revokedRows.map((row) => row.sessionId)),
             ),
           ),

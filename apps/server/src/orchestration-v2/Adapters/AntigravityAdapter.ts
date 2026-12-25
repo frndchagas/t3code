@@ -78,7 +78,18 @@ import {
 
 import { AntigravityProviderCapabilities } from "../../provider/acp/AntigravityConfig.ts";
 
-const ANTIGRAVITY_IDLE_TIMEOUT_MS = 30 * 60_000;
+const DEFAULT_ANTIGRAVITY_IDLE_TIMEOUT_MS = 8 * 60_000;
+
+export function resolveAntigravityIdleTimeoutMs(
+  raw = process.env.T3_ANTIGRAVITY_IDLE_TIMEOUT_MS,
+): number {
+  if (!raw) return DEFAULT_ANTIGRAVITY_IDLE_TIMEOUT_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 60_000) {
+    return DEFAULT_ANTIGRAVITY_IDLE_TIMEOUT_MS;
+  }
+  return Math.floor(parsed);
+}
 const ANTIGRAVITY_PROVIDER = ProviderDriverKind.make("antigravity");
 // Updates agy sends only once it works on a prompt, unlike session metadata.
 const ANTIGRAVITY_PROMPT_ACTIVITY: ReadonlySet<string> = new Set([
@@ -420,7 +431,7 @@ export function makeAntigravityAcpAdapterFlavor(
       ),
     // Loading history replays tool calls; resume avoids replay.
     preferResumeSession: true,
-    idleTimeoutMs: ANTIGRAVITY_IDLE_TIMEOUT_MS,
+    idleTimeoutMs: resolveAntigravityIdleTimeoutMs(),
     // agy auto-resumes interrupted sessions during startup before session/resume attaches T3 MCP;
     // cancelling before the restart continuation keeps MCP tools bound to the resumed turn.
     cancelResumedSessionBeforeRestartContinuation: true,
